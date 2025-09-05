@@ -1,8 +1,8 @@
 {
   "private": true,
-  "name": "bare-addon",
+  "name": "bare-signer",
   "version": "1.0.0",
-  "description": "Example Bare addon",
+  "description": "Bare signer",
   "exports": {
     "./package": "./package.json",
     ".": "./index.js"
@@ -20,17 +20,17 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/holepunchto/bare-addon.git"
+    "url": "git+https://github.com/olomix/bare-signer.git"
   },
   "author": "Holepunch",
   "license": "Apache-2.0",
   "bugs": {
-    "url": "https://github.com/holepunchto/bare-addon/issues"
+    "url": "https://github.com/olomix/bare-signer/issues"
   },
-  "homepage": "https://github.com/holepunchto/bare-addon#readme",
+  "homepage": "https://github.com/olomix/bare-signer#readme",
   "devDependencies": {
     "brittle": "^3.4.0",
-    "cmake-bare": "^1.1.2",
+    "cmake-bare": "^1.6.5",
     "prettier": "^3.3.3",
     "prettier-config-standard": "^7.0.0"
   }

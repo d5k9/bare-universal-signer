@@ -1,13 +1,25 @@
 cmake_minimum_required(VERSION 4.0)
 
+# variable_watch(CMAKE_OSX_SYSROOT)
+
 find_package(cmake-bare REQUIRED PATHS node_modules/cmake-bare)
 
 project(bare_addon C)
 
 add_bare_module(bare_addon)
 
+add_subdirectory(external/signer)
+
 target_sources(
   ${bare_addon}
   PRIVATE
     binding.c
 )
+
+message(STATUS "WTF3 ${CMAKE_OSX_SYSROOT}")
+
+target_link_libraries(${bare_addon}
+    PRIVATE
+        signer::signer
+)
+
