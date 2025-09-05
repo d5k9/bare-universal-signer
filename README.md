@@ -1,43 +1,49 @@
-# bare-addon
+# bare-siner
 
 Template repository for creating Bare native addons. For information on how to use the template, see [Creating a repository from a template](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
 
 ## Building
 
-<https://github.com/holepunchto/bare-make> is used for compiling the native bindings in [`binding.c`](binding.c). Start by installing the tool globally:
+<https://github.com/holepunchto/bare-make> is used for compiling the native bindings in [`binding.c`](binding.c).
 
 ```console
-npm i -g bare-make
+git submodule update --remote --recursive --init
 ```
 
-Next, generate the build system for compiling the bindings, optionally setting the `--debug` flag to enable debug symbols and assertions:
+Script to build ios & ios-simulator bundles:
 
 ```console
-bare-make generate [--debug]
+./rebuild.sh
+```
+
+Or manually. Generate the build system for compiling the bindings, optionally setting the `--debug` flag to enable debug symbols and assertions:
+
+```console
+npx bare-make generate [--debug]
 ```
 
 This only has to be run once per repository checkout. When updating `bare-make` or your compiler toolchain it might also be necessary to regenerate the build system. To do so, run the command again with the `--no-cache` flag set to disregard the existing build system cache:
 
 ```console
-bare-make generate [--debug] --no-cache
+npx bare-make generate [--debug] --no-cache
 ```
 
 With a build system generated, the bindings can be compiled:
 
 ```console
-bare-make build
+npx bare-make build
 ```
 
 This will compile the bindings and output the resulting shared library module to the `build/` directory. To install it into the `prebuilds/` directory where the Bare addon resolution algorithm expects to find it, do:
 
 ```console
-bare-make install
+npx bare-make install
 ```
 
 To make iteration faster during development, the shared library module can also be linked into the `prebuilds/` directory rather than copied. To do so, set the `--link` flag:
 
 ```console
-bare-make install --link
+npx bare-make install --link
 ```
 
 Prior to publishing the module, make sure that no links exist within the `prebuilds/` directory as these will not be included in the resulting package archive.
