@@ -2,38 +2,12 @@
 #include <bare.h>
 #include <js.h>
 #include <utf.h>
+#include <string.h>
 #include "signer/signer.hpp"
-
-static js_value_t *
-bare_addon_hello(js_env_t *env, js_callback_info_t *info) {
-  int err;
-
-  const char* mnemonic = "sphere inflict carpet lamp clock tail talk project curtain grid pole soap cherry fiber flat";
-  const char* password = "xxxg";
-  const char* path = "m/44'/60'/0'/0/0";
-  uint8_t data[] = {'H', 'e', 'l', 'l', 'o', ' ', 'W', 'o', 'r', 'l', 'd'};
-  size_t data_len = sizeof(data) / sizeof(uint8_t);
-  uint8_t signature[64];
-  int res = sign_mnemonic_c(mnemonic, password, path, data, data_len, signature);
-
-  char *msg;
-  if (res == 1) {
-    msg = "OK from signer";
-  } else {
-    msg = "NOT OK from signer";
-  }
-
-  js_value_t *result;
-  err = js_create_string_utf8(env, (utf8_t *) msg, -1, &result);
-  if (err < 0) return NULL;
-
-  return result;
-}
 
 static js_value_t *
 bare_addon_sign(js_env_t *env, js_callback_info_t *info) {
   int err;
-
 
   const size_t args_num = 7;  
   size_t argc = args_num;
@@ -48,7 +22,6 @@ bare_addon_sign(js_env_t *env, js_callback_info_t *info) {
   if (!ok) {
     printf("[bare_addon_sign] argument 1 is not a string\n");
 
-    // Exaple of JS exception returning
     js_value_t *code;
     err = js_create_string_latin1(env, (const latin1_t *) "ERROR_ARG1", -1, &code);
     assert(err == 0);
@@ -66,7 +39,7 @@ bare_addon_sign(js_env_t *env, js_callback_info_t *info) {
   unsigned char mnemonic[LN];
   unsigned char password[LN];
   unsigned char path[LN];
-  unsigned char curve[LN];
+  unsigned char curve_str[LN];
   size_t actual_ln;
 
   err = js_get_value_string_latin1(env, argv[0], (latin1_t *) &mnemonic, LN, &actual_ln);
@@ -94,13 +67,32 @@ bare_addon_sign(js_env_t *env, js_callback_info_t *info) {
   }
   path[actual_ln] = '\0';
 
-  err = js_get_value_string_latin1(env, argv[3], (latin1_t *) &curve, LN, &actual_ln);
+  err = js_get_value_string_latin1(env, argv[3], (latin1_t *) &curve_str, LN, &actual_ln);
   assert(err == 0);
   if (actual_ln >= LN) {
     fprintf(stderr, "curve is too long: %zu\n", actual_ln);
     return NULL;
   }
-  curve[actual_ln] = '\0';
+  curve_str[actual_ln] = '\0';
+
+  Curve curve;
+  if (strcmp((const char*)curve_str, "secp256k1") == 0) {
+    curve = CURVE_SECP256K1;
+  } else if (strcmp((const char*)curve_str, "ed25519") == 0) {
+    curve = CURVE_ED25519;
+  } else {
+    fprintf(stderr, "unknown curve: %s\n", curve_str);
+    js_value_t *code;
+    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_CURVE", -1, &code);
+    assert(err == 0);
+    js_value_t *error_msg;
+    err = js_create_string_latin1(env, (const latin1_t *) "unsupported curve", -1, &error_msg);
+    assert(err == 0);
+    js_value_t *result;
+    err = js_create_error(env, code, error_msg, &result);
+    assert(err == 0);
+    return result;
+  }
 
   void *data;
   err = js_get_arraybuffer_info(env, argv[4], &data, NULL);
@@ -116,8 +108,31 @@ bare_addon_sign(js_env_t *env, js_callback_info_t *info) {
 
   const size_t sig_len = 64;
   uint8_t signature[sig_len];
-  err = sign_mnemonic_c((const char*) mnemonic, (const char*) password, (const char*) path, &data[offset], data_len, signature);
-  assert(err == 1);
+  
+  SIGNER_result_t result_sign = SIGNER_sign_with_mnemonic(
+    (const char*) mnemonic, 
+    (const char*) password, 
+    (const char*) path, 
+    curve,
+    &((uint8_t*)data)[offset], 
+    data_len, 
+    signature,
+    sig_len
+  );
+  
+  if (result_sign.error_code != SUCCESS) {
+    fprintf(stderr, "signing failed: %s\n", result_sign.error_message);
+    js_value_t *code;
+    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_SIGN", -1, &code);
+    assert(err == 0);
+    js_value_t *error_msg;
+    err = js_create_string_latin1(env, (const latin1_t *) result_sign.error_message, -1, &error_msg);
+    assert(err == 0);
+    js_value_t *result;
+    err = js_create_error(env, code, error_msg, &result);
+    assert(err == 0);
+    return result;
+  }
 
   void *sig_data;
 
@@ -143,7 +158,6 @@ bare_addon_exports(js_env_t *env, js_value_t *exports) {
     assert(err == 0); \
   }
 
-  V("hello", bare_addon_hello)
   V("sign", bare_addon_sign)
 #undef V
 
