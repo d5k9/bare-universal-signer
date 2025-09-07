@@ -58,6 +58,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          token: ${{ secrets.SUBMODULE_SIGNER_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
