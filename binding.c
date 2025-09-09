@@ -146,6 +146,167 @@ bare_addon_sign(js_env_t *env, js_callback_info_t *info) {
 }
 
 static js_value_t *
+bare_addon_get_public_key(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  const size_t args_num = 4;  
+  size_t argc = args_num;
+  js_value_t *argv[args_num];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+  assert(argc == 4);
+
+  const size_t LN = 4024;
+  unsigned char mnemonic[LN];
+  unsigned char password[LN];
+  unsigned char path[LN];
+  unsigned char curve_str[LN];
+  size_t actual_ln;
+
+  err = js_get_value_string_latin1(env, argv[0], (latin1_t *) &mnemonic, LN, &actual_ln);
+  assert(err == 0);
+  if (actual_ln >= LN) {
+    fprintf(stderr, "mnemonic is too long: %zu\n", actual_ln);
+    return NULL;
+  }
+  mnemonic[actual_ln] = '\0';
+  
+  err = js_get_value_string_latin1(env, argv[1], (latin1_t *) &password, LN, &actual_ln);
+  assert(err == 0);
+  if (actual_ln >= LN) {
+    fprintf(stderr, "password is too long: %zu\n", actual_ln);
+    return NULL;
+  }
+  password[actual_ln] = '\0';
+  
+  err = js_get_value_string_latin1(env, argv[2], (latin1_t *) &path, LN, &actual_ln);
+  assert(err == 0);
+  if (actual_ln >= LN) {
+    fprintf(stderr, "path is too long: %zu\n", actual_ln);
+    return NULL;
+  }
+  path[actual_ln] = '\0';
+
+  err = js_get_value_string_latin1(env, argv[3], (latin1_t *) &curve_str, LN, &actual_ln);
+  assert(err == 0);
+  if (actual_ln >= LN) {
+    fprintf(stderr, "curve is too long: %zu\n", actual_ln);
+    return NULL;
+  }
+  curve_str[actual_ln] = '\0';
+
+  Curve curve;
+  if (strcmp((const char*)curve_str, "secp256k1") == 0) {
+    curve = CURVE_SECP256K1;
+  } else if (strcmp((const char*)curve_str, "ed25519") == 0) {
+    curve = CURVE_ED25519;
+  } else {
+    fprintf(stderr, "unknown curve: %s\n", curve_str);
+    js_value_t *code;
+    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_CURVE", -1, &code);
+    assert(err == 0);
+    js_value_t *error_msg;
+    err = js_create_string_latin1(env, (const latin1_t *) "unsupported curve", -1, &error_msg);
+    assert(err == 0);
+    js_value_t *result;
+    err = js_create_error(env, code, error_msg, &result);
+    assert(err == 0);
+    return result;
+  }
+
+  // 33 bytes for secp256k1 compressed, 32 bytes for ed25519
+  const size_t pubkey_len = (curve == CURVE_SECP256K1) ? 33 : 32;
+  uint8_t public_key[pubkey_len];
+  
+  SIGNER_result_t result_pubkey = SIGNER_get_public_key(
+    (const char*) mnemonic, 
+    (const char*) password, 
+    (const char*) path, 
+    curve,
+    public_key,
+    pubkey_len
+  );
+  
+  if (result_pubkey.error_code != SUCCESS) {
+    fprintf(stderr, "get public key failed: %s\n", result_pubkey.error_message);
+    js_value_t *code;
+    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_PUBKEY", -1, &code);
+    assert(err == 0);
+    js_value_t *error_msg;
+    err = js_create_string_latin1(env, (const latin1_t *) result_pubkey.error_message, -1, &error_msg);
+    assert(err == 0);
+    js_value_t *result;
+    err = js_create_error(env, code, error_msg, &result);
+    assert(err == 0);
+    return result;
+  }
+
+  void *pubkey_data;
+  js_value_t *result;
+  err = js_create_arraybuffer(env, pubkey_len, &pubkey_data, &result);
+  assert(err == 0);
+
+  memcpy(pubkey_data, public_key, pubkey_len);
+
+  return result;
+}
+
+static js_value_t *
+bare_addon_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+  assert(argc == 1);
+
+  int32_t word_count;
+  err = js_get_value_int32(env, argv[0], &word_count);
+  assert(err == 0);
+
+  // Validate word count
+  if (word_count != 12 && word_count != 15 && word_count != 18 && word_count != 21 && word_count != 24) {
+    js_value_t *code;
+    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_WORD_COUNT", -1, &code);
+    assert(err == 0);
+    js_value_t *error_msg;
+    err = js_create_string_latin1(env, (const latin1_t *) "word count must be 12, 15, 18, 21, or 24", -1, &error_msg);
+    assert(err == 0);
+    js_value_t *result;
+    err = js_create_error(env, code, error_msg, &result);
+    assert(err == 0);
+    return result;
+  }
+
+  // Allocate buffer for mnemonic (24 words * 8 avg chars + 23 spaces + null = ~216)
+  const size_t mnemonic_len = 256;
+  char mnemonic[mnemonic_len];
+  
+  SIGNER_result_t result_mnemonic = SIGNER_create_mnemonic(word_count, mnemonic, mnemonic_len);
+  
+  if (result_mnemonic.error_code != SUCCESS) {
+    fprintf(stderr, "create mnemonic failed: %s\n", result_mnemonic.error_message);
+    js_value_t *code;
+    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_MNEMONIC", -1, &code);
+    assert(err == 0);
+    js_value_t *error_msg;
+    err = js_create_string_latin1(env, (const latin1_t *) result_mnemonic.error_message, -1, &error_msg);
+    assert(err == 0);
+    js_value_t *result;
+    err = js_create_error(env, code, error_msg, &result);
+    assert(err == 0);
+    return result;
+  }
+
+  js_value_t *result;
+  err = js_create_string_latin1(env, (const latin1_t *) mnemonic, -1, &result);
+  assert(err == 0);
+
+  return result;
+}
+
+static js_value_t *
 bare_addon_exports(js_env_t *env, js_value_t *exports) {
   int err;
 
@@ -159,6 +320,8 @@ bare_addon_exports(js_env_t *env, js_value_t *exports) {
   }
 
   V("sign", bare_addon_sign)
+  V("getPublicKey", bare_addon_get_public_key)
+  V("createMnemonic", bare_addon_create_mnemonic)
 #undef V
 
   return exports;
