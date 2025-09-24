@@ -3,11 +3,31 @@
 #include <js.h>
 #include <utf.h>
 #include <string.h>
+#include <stdio.h>
 #include "signer/signer.hpp"
 
 #if defined(__APPLE__)
   #include <CoreFoundation/CoreFoundation.h>
   #include <Security/Security.h>
+#endif
+
+#if defined(__APPLE__)
+static char *
+dup_osstatus_message(OSStatus status) {
+  CFStringRef message = SecCopyErrorMessageString(status, NULL);
+  if (message != NULL) {
+    char buffer[256];
+    if (CFStringGetCString(message, buffer, sizeof(buffer), kCFStringEncodingUTF8)) {
+      CFRelease(message);
+      return strdup(buffer);
+    }
+    CFRelease(message);
+  }
+
+  char fallback[64];
+  snprintf(fallback, sizeof(fallback), "keychain error (%d)", (int) status);
+  return strdup(fallback);
+}
 #endif
 
 static js_value_t *
@@ -278,21 +298,111 @@ int
 save_and_read_keychain_item(char **error_msg) {
 
 #if defined(__APPLE__)
-  CFMutableDictionaryRef query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
-    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-  printf("[C] dictionary created\n");
-  if (query == NULL) {
-    fprintf(stderr, "CFDictionaryCreateMutable failed\n");
-    *error_msg = strdup("CFDictionaryCreateMutable failed");
-    return 1;
+  if (error_msg != NULL) {
+    *error_msg = NULL;
   }
-  CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
-  // CFDictionarySetValue(query, kSecAttrAccount, kSecAttrAccount);
-  // CFDictionarySetValue(query, kSecValueData, kSecValueData);
-  CFTypeRef result = NULL;
-#endif
 
+  const char *service_c = "bare-signer-demo-service";
+  const char *account_c = "bare-signer-demo-account";
+  const UInt8 payload[] = "bare-signer-keychain-test";
+
+  CFStringRef service = NULL;
+  CFStringRef account = NULL;
+  CFDataRef value = NULL;
+  CFMutableDictionaryRef add_query = NULL;
+  CFMutableDictionaryRef read_query = NULL;
+  CFTypeRef result = NULL;
+  OSStatus status;
+  int rc = 1;
+
+  service = CFStringCreateWithCString(kCFAllocatorDefault, service_c, kCFStringEncodingUTF8);
+  if (service == NULL) {
+    if (error_msg != NULL) *error_msg = strdup("CFStringCreateWithCString failed for service");
+    goto cleanup;
+  }
+
+  account = CFStringCreateWithCString(kCFAllocatorDefault, account_c, kCFStringEncodingUTF8);
+  if (account == NULL) {
+    if (error_msg != NULL) *error_msg = strdup("CFStringCreateWithCString failed for account");
+    goto cleanup;
+  }
+
+  value = CFDataCreate(kCFAllocatorDefault, payload, sizeof(payload) - 1);
+  if (value == NULL) {
+    if (error_msg != NULL) *error_msg = strdup("CFDataCreate failed");
+    goto cleanup;
+  }
+
+  add_query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  if (add_query == NULL) {
+    if (error_msg != NULL) *error_msg = strdup("CFDictionaryCreateMutable failed");
+    goto cleanup;
+  }
+
+  CFDictionarySetValue(add_query, kSecClass, kSecClassGenericPassword);
+  CFDictionarySetValue(add_query, kSecAttrService, service);
+  CFDictionarySetValue(add_query, kSecAttrAccount, account);
+  CFDictionarySetValue(add_query, kSecValueData, value);
+  CFDictionarySetValue(add_query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock);
+
+  SecItemDelete(add_query);
+  status = SecItemAdd(add_query, NULL);
+  if (status != errSecSuccess) {
+    if (error_msg != NULL) *error_msg = dup_osstatus_message(status);
+    goto cleanup;
+  }
+
+  printf("[C] keychain item saved\n");
+
+  read_query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  if (read_query == NULL) {
+    if (error_msg != NULL) *error_msg = strdup("CFDictionaryCreateMutable failed (read)");
+    goto cleanup;
+  }
+
+  CFDictionarySetValue(read_query, kSecClass, kSecClassGenericPassword);
+  CFDictionarySetValue(read_query, kSecAttrService, service);
+  CFDictionarySetValue(read_query, kSecAttrAccount, account);
+  CFDictionarySetValue(read_query, kSecReturnData, kCFBooleanTrue);
+  CFDictionarySetValue(read_query, kSecMatchLimit, kSecMatchLimitOne);
+
+  status = SecItemCopyMatching(read_query, &result);
+  if (status != errSecSuccess) {
+    if (error_msg != NULL) *error_msg = dup_osstatus_message(status);
+    goto cleanup;
+  }
+
+  if (result != NULL && CFGetTypeID(result) == CFDataGetTypeID()) {
+    CFDataRef data = (CFDataRef) result;
+    CFIndex len = CFDataGetLength(data);
+    const UInt8 *bytes = CFDataGetBytePtr(data);
+    printf("[C] keychain item read (%ld bytes): %.*s\n", (long) len, (int) len, (const char *) bytes);
+  } else {
+    if (error_msg != NULL) *error_msg = strdup("SecItemCopyMatching returned unexpected result");
+    goto cleanup;
+  }
+
+  SecItemDelete(add_query);
+  rc = 0;
+
+cleanup:
+  if (result != NULL) CFRelease(result);
+  if (read_query != NULL) CFRelease(read_query);
+  if (add_query != NULL) {
+    SecItemDelete(add_query);
+    CFRelease(add_query);
+  }
+  if (value != NULL) CFRelease(value);
+  if (account != NULL) CFRelease(account);
+  if (service != NULL) CFRelease(service);
+  return rc;
+#else
+  (void)error_msg;
+  fprintf(stderr, "[C] Keychain APIs are unavailable on this platform\n");
   return 0;
+#endif
 }
 
 static js_value_t *
