@@ -5,6 +5,11 @@
 #include <string.h>
 #include "signer/signer.hpp"
 
+#if defined(__APPLE__)
+  #include <CoreFoundation/CoreFoundation.h>
+  #include <Security/Security.h>
+#endif
+
 static js_value_t *
 bare_addon_sign(js_env_t *env, js_callback_info_t *info) {
   int err;
@@ -251,9 +256,58 @@ bare_addon_get_public_key(js_env_t *env, js_callback_info_t *info) {
   return result;
 }
 
+static js_value_t*
+mk_error(js_env_t *env, const char *code_str, const char *msg_str) {
+    js_value_t *code;
+    int err = js_create_string_latin1(env, (const latin1_t *) code_str ? code_str : "ERROR_UNKNOWN", -1, &code);
+    if (err != 0) return NULL;
+
+    js_value_t *error_msg;
+    err = js_create_string_latin1(env, (const latin1_t *) msg_str ? msg_str : "unknown error", -1, &error_msg);
+    if (err != 0) return NULL;
+
+    js_value_t *result;
+    err = js_create_error(env, code, error_msg, &result);
+    if (err != 0) return NULL;
+
+    return result;
+}
+
+// return 0 on success
+int
+save_and_read_keychain_item(char **error_msg) {
+
+#if defined(__APPLE__)
+  CFMutableDictionaryRef query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  printf("[C] dictionary created\n");
+  if (query == NULL) {
+    fprintf(stderr, "CFDictionaryCreateMutable failed\n");
+    *error_msg = strdup("CFDictionaryCreateMutable failed");
+    return 1;
+  }
+  CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
+  // CFDictionarySetValue(query, kSecAttrAccount, kSecAttrAccount);
+  // CFDictionarySetValue(query, kSecValueData, kSecValueData);
+  CFTypeRef result = NULL;
+#endif
+
+  return 0;
+}
+
 static js_value_t *
 bare_addon_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   int err;
+  js_value_t *result = NULL;
+
+  printf("[C] Creating mnemonic...\n");
+  char *error_msg = NULL;
+  char *error_code = NULL;
+  int r = save_and_read_keychain_item(&error_msg);
+  if (r != 0) {
+    error_code = strdup("ERROR_KEYCHAIN");
+    goto cleanup;
+  }
 
   size_t argc = 1;
   js_value_t *argv[1];
@@ -280,10 +334,10 @@ bare_addon_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   }
 
   // Allocate buffer for mnemonic (24 words * 8 avg chars + 23 spaces + null = ~216)
-  const size_t mnemonic_len = 256;
-  char mnemonic[mnemonic_len];
+  enum { MNEMONIC_LEN = 256 }; // simulate constexpr
+  char mnemonic[MNEMONIC_LEN];
   
-  SIGNER_result_t result_mnemonic = SIGNER_create_mnemonic(word_count, mnemonic, mnemonic_len);
+  SIGNER_result_t result_mnemonic = SIGNER_create_mnemonic(word_count, mnemonic, MNEMONIC_LEN);
   
   if (result_mnemonic.error_code != SUCCESS) {
     fprintf(stderr, "create mnemonic failed: %s\n", result_mnemonic.error_message);
@@ -299,9 +353,15 @@ bare_addon_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
     return result;
   }
 
-  js_value_t *result;
   err = js_create_string_latin1(env, (const latin1_t *) mnemonic, -1, &result);
   assert(err == 0);
+
+cleanup:
+  if (result == NULL) {
+    result = mk_error(env, error_code, error_msg);
+  }
+  if (error_code) free(error_code);
+  if (error_msg) free(error_msg);
 
   return result;
 }
