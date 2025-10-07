@@ -312,6 +312,8 @@ save_and_read_keychain_item(char **error_msg) {
   CFMutableDictionaryRef add_query = NULL;
   CFMutableDictionaryRef read_query = NULL;
   CFTypeRef result = NULL;
+  SecAccessControlRef access_control = NULL;
+  CFErrorRef access_error = NULL;
   OSStatus status;
   int rc = 1;
 
@@ -333,6 +335,44 @@ save_and_read_keychain_item(char **error_msg) {
     goto cleanup;
   }
 
+  access_control = SecAccessControlCreateWithFlags(
+    NULL,
+    kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
+    kSecAccessControlBiometryAny,
+    // kSecAccessControlUserPresence,
+    &access_error
+  );
+  if (access_control == NULL) {
+    if (error_msg != NULL) {
+      if (access_error != NULL) {
+        CFStringRef desc = CFErrorCopyDescription(access_error);
+        if (desc != NULL) {
+          char buffer[256];
+          if (CFStringGetCString(desc, buffer, sizeof(buffer), kCFStringEncodingUTF8)) {
+            *error_msg = strdup(buffer);
+          } else {
+            *error_msg = strdup("SecAccessControlCreateWithFlags failed");
+          }
+          CFRelease(desc);
+        } else {
+          *error_msg = strdup("SecAccessControlCreateWithFlags failed");
+        }
+      } else {
+        *error_msg = strdup("SecAccessControlCreateWithFlags failed");
+      }
+    }
+    if (access_error != NULL) {
+      CFRelease(access_error);
+      access_error = NULL;
+    }
+    goto cleanup;
+  }
+
+  if (access_error != NULL) {
+    CFRelease(access_error);
+    access_error = NULL;
+  }
+
   add_query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
     &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
   if (add_query == NULL) {
@@ -344,7 +384,8 @@ save_and_read_keychain_item(char **error_msg) {
   CFDictionarySetValue(add_query, kSecAttrService, service);
   CFDictionarySetValue(add_query, kSecAttrAccount, account);
   CFDictionarySetValue(add_query, kSecValueData, value);
-  CFDictionarySetValue(add_query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock);
+  CFDictionarySetValue(add_query, kSecAttrAccessControl, access_control);
+  access_control = NULL;
 
   SecItemDelete(add_query);
   status = SecItemAdd(add_query, NULL);
@@ -394,6 +435,8 @@ cleanup:
     SecItemDelete(add_query);
     CFRelease(add_query);
   }
+  if (access_control != NULL) CFRelease(access_control);
+  if (access_error != NULL) CFRelease(access_error);
   if (value != NULL) CFRelease(value);
   if (account != NULL) CFRelease(account);
   if (service != NULL) CFRelease(service);
@@ -401,7 +444,7 @@ cleanup:
 #else
   (void)error_msg;
   fprintf(stderr, "[C] Keychain APIs are unavailable on this platform\n");
-  return 0;
+  return 1;
 #endif
 }
 
