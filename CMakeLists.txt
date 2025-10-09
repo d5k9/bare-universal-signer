@@ -21,7 +21,7 @@ target_sources(
 message(STATUS "WTF3 ${CMAKE_OSX_SYSROOT}")
 
 target_link_libraries(${bare_addon}
-    PRIVATE
-        signer::signer
+    PUBLIC
+        signer::signer_static
 )
 
