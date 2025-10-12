@@ -1,10 +1,24 @@
 const binding = require('./binding')
 
 exports.hello = binding.hello
-exports.sign = function(mnemonic, password, path, curve, data) {
+exports.sign = function({
+    mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
+    password = '',
+    path = "m/44'/60'/0'/0/0",
+    curve = "secp256k1",
+    data,
+} = {}) {
+    var get_mnemonic_from_keystore = false;
+    if (typeof(mnemonic) === 'undefined') {
+        get_mnemonic_from_keystore = true;
+        mnemonic = '';
+    }
+
     // mnemonic, password, path & curve are strings
     // data is a Buffer
-    return binding.sign(mnemonic, password, path, curve, data.buffer, data.byteOffset, data.byteLength);
+    return binding.sign(
+        mnemonic, password, path, curve, data.buffer, data.byteOffset,
+        data.byteLength, get_mnemonic_from_keystore);
 }
 
 exports.getPublicKey = function(mnemonic, password, path, curve) {
@@ -13,8 +27,10 @@ exports.getPublicKey = function(mnemonic, password, path, curve) {
     return binding.getPublicKey(mnemonic, password, path, curve);
 }
 
-exports.createMnemonic = function(wordCount) {
-    // wordCount is a number (12, 15, 18, 21, or 24)
-    // Returns a string containing the mnemonic phrase
-    return binding.createMnemonic(wordCount);
+exports.createMnemonic = function({
+    wordCount = 24,         // number of words in mnemonic: 12, 15, 18, 21, or 24
+    returnMnemonic = false, // if true, function returns the mnemonic as a plain text
+    storeMnemonic = true,   // if true, mnemonic is stored securely in the system keystore
+} = {}) {
+    return binding.createMnemonic(wordCount, returnMnemonic, storeMnemonic);
 }
