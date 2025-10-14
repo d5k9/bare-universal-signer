@@ -618,19 +618,20 @@ store_mnemonic_in_android_keystore(const char *mnemonic) {
   jint result = (*javaVM)->AttachCurrentThread(javaVM, &env, NULL);
   assert(result == JNI_OK && env != NULL);
 
-  jclass helperClass = find_app_class(env, "com.example.app2.NativeCallbackHelper");
+// new
+  jclass helperClass = find_app_class(env, "com.example.app2.SecureDataHelper");
   if (!helperClass) {
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find NativeCallbackHelper class");
+    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find SecureDataHelper class");
     goto done;
   }
 
-  __android_log_print(ANDROID_LOG_INFO, "bare", "Successfully found NativeCallbackHelper class");
+  __android_log_print(ANDROID_LOG_INFO, "bare", "Successfully found SecureDataHelper class");
 
   jmethodID saveMethod = (*env)->GetStaticMethodID(
     env, helperClass, "saveEncryptedText", "(Ljava/lang/String;)V");
 
   if (!saveMethod) {
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find saveEncryptedText method");
+    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find saveEncryptedTextNative method");
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
     goto done;
@@ -642,15 +643,17 @@ store_mnemonic_in_android_keystore(const char *mnemonic) {
     goto done;
   }
 
-  __android_log_print(ANDROID_LOG_INFO, "bare", "Calling saveEncryptedText with mnemonic");
-  (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, mnemonicStr);
+  __android_log_print(ANDROID_LOG_INFO, "bare", "Calling saveEncryptedTextNative with mnemonic");
+
+    // timeout 60 sec
+    (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, mnemonicStr, 60L);
 
   if ((*env)->ExceptionCheck(env)) {
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Exception occurred while calling saveEncryptedText");
+    __android_log_print(ANDROID_LOG_ERROR, "bare", "Exception calling saveEncryptedTextNative");
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
   } else {
-    __android_log_print(ANDROID_LOG_INFO, "bare", "saveEncryptedText called successfully");
+    __android_log_print(ANDROID_LOG_INFO, "bare", "saveEncryptedTextNative called successfully");
   }
 
   (*env)->DeleteLocalRef(env, mnemonicStr);
@@ -683,29 +686,29 @@ get_mnemonic_from_android_keystore(char *out_mnemonic, size_t *mnemonic_size, ch
 
   int ret = -1;
 
-  jclass helperClass = find_app_class(env, "com.example.app2.NativeCallbackHelper");
+  jclass helperClass = find_app_class(env, "com.example.app2.SecureDataHelper");
   if (!helperClass) {
     if (out_error && error_size) {
-      safe_copy_string("Failed to find NativeCallbackHelper class", out_error, error_size);
+      safe_copy_string("Failed to find SecureDataHelper class", out_error, error_size);
     }
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find NativeCallbackHelper class");
+    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find SecureDataHelper class");
     goto done;
   }
 
   jmethodID getMethod = (*env)->GetStaticMethodID(
-    env, helperClass, "getDecryptedTextSync", "(J)Ljava/lang/String;");
+    env, helperClass, "getDecryptedTextNative", "(J)Ljava/lang/String;");
 
   if (!getMethod) {
     if (out_error && error_size) {
-      safe_copy_string("Failed to find getDecryptedTextSync method", out_error, error_size);
+      safe_copy_string("Failed to find getDecryptedTextNative method", out_error, error_size);
     }
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find getDecryptedTextSync method");
+    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find getDecryptedTextNative method");
     (*env)->ExceptionDescribe(env);
     (*env)->ExceptionClear(env);
     goto done;
   }
 
-  __android_log_print(ANDROID_LOG_INFO, "bare", "Calling getDecryptedTextSync with 60s timeout");
+  __android_log_print(ANDROID_LOG_INFO, "bare", "Calling getDecryptedTextNative with 60s timeout");
   jstring mnemonicStr = (jstring)(*env)->CallStaticObjectMethod(env, helperClass, getMethod, 60L);
 
   // Check for exceptions
