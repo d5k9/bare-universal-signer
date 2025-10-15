@@ -628,7 +628,7 @@ store_mnemonic_in_android_keystore(const char *mnemonic) {
   __android_log_print(ANDROID_LOG_INFO, "bare", "Successfully found SecureDataHelper class");
 
   jmethodID saveMethod = (*env)->GetStaticMethodID(
-    env, helperClass, "saveEncryptedText", "(Ljava/lang/String;)V");
+    env, helperClass, "saveEncryptedTextNative", "(Ljava/lang/String;J)V");
 
   if (!saveMethod) {
     __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find saveEncryptedTextNative method");
