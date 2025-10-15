@@ -5,10 +5,14 @@
 #include <string.h>
 #include <stdio.h>
 #include "signer/signer.hpp"
+#include "binding.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
+
+int
+save_and_read_keychain_item(char **error_msg);
 
 int
 get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size);
@@ -61,31 +65,6 @@ ensure_javavm_initialized(void) {
   printf("[bare] JavaVM initialized: %p\n", javaVM);
 
   // Don't dlclose - keep the handle open while we use the JavaVM
-}
-#endif
-
-
-#if defined(__APPLE__)
-  #include <CoreFoundation/CoreFoundation.h>
-  #include <Security/Security.h>
-#endif
-
-#if defined(__APPLE__)
-static char *
-dup_osstatus_message(OSStatus status) {
-  CFStringRef message = SecCopyErrorMessageString(status, NULL);
-  if (message != NULL) {
-    char buffer[256];
-    if (CFStringGetCString(message, buffer, sizeof(buffer), kCFStringEncodingUTF8)) {
-      CFRelease(message);
-      return strdup(buffer);
-    }
-    CFRelease(message);
-  }
-
-  char fallback[64];
-  snprintf(fallback, sizeof(fallback), "keychain error (%d)", (int) status);
-  return strdup(fallback);
 }
 #endif
 
@@ -366,179 +345,7 @@ mk_error(js_env_t *env, const char *code_str, const char *msg_str) {
     return result;
 }
 
-// return 0 on success
-int
-save_and_read_keychain_item(char **error_msg) {
-
-#if defined(__APPLE__)
-  if (error_msg != NULL) {
-    *error_msg = NULL;
-  }
-
-  const char *service_c = "bare-signer-demo-service";
-  const char *account_c = "bare-signer-demo-account";
-  const UInt8 payload[] = "bare-signer-keychain-test";
-
-  CFStringRef service = NULL;
-  CFStringRef account = NULL;
-  CFDataRef value = NULL;
-  CFMutableDictionaryRef add_query = NULL;
-  CFMutableDictionaryRef read_query = NULL;
-  CFTypeRef result = NULL;
-  SecAccessControlRef access_control = NULL;
-  CFErrorRef access_error = NULL;
-  OSStatus status;
-  int rc = 1;
-
-  service = CFStringCreateWithCString(kCFAllocatorDefault, service_c, kCFStringEncodingUTF8);
-  if (service == NULL) {
-    if (error_msg != NULL) *error_msg = strdup("CFStringCreateWithCString failed for service");
-    goto cleanup;
-  }
-
-  account = CFStringCreateWithCString(kCFAllocatorDefault, account_c, kCFStringEncodingUTF8);
-  if (account == NULL) {
-    if (error_msg != NULL) *error_msg = strdup("CFStringCreateWithCString failed for account");
-    goto cleanup;
-  }
-
-  value = CFDataCreate(kCFAllocatorDefault, payload, sizeof(payload) - 1);
-  if (value == NULL) {
-    if (error_msg != NULL) *error_msg = strdup("CFDataCreate failed");
-    goto cleanup;
-  }
-
-  access_control = SecAccessControlCreateWithFlags(
-    NULL,
-    kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-    kSecAccessControlBiometryAny,
-    // kSecAccessControlUserPresence,
-    &access_error
-  );
-  if (access_control == NULL) {
-    if (error_msg != NULL) {
-      if (access_error != NULL) {
-        CFStringRef desc = CFErrorCopyDescription(access_error);
-        if (desc != NULL) {
-          char buffer[256];
-          if (CFStringGetCString(desc, buffer, sizeof(buffer), kCFStringEncodingUTF8)) {
-            *error_msg = strdup(buffer);
-          } else {
-            *error_msg = strdup("SecAccessControlCreateWithFlags failed");
-          }
-          CFRelease(desc);
-        } else {
-          *error_msg = strdup("SecAccessControlCreateWithFlags failed");
-        }
-      } else {
-        *error_msg = strdup("SecAccessControlCreateWithFlags failed");
-      }
-    }
-    if (access_error != NULL) {
-      CFRelease(access_error);
-      access_error = NULL;
-    }
-    goto cleanup;
-  }
-
-  if (access_error != NULL) {
-    CFRelease(access_error);
-    access_error = NULL;
-  }
-
-  add_query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
-    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-  if (add_query == NULL) {
-    if (error_msg != NULL) *error_msg = strdup("CFDictionaryCreateMutable failed");
-    goto cleanup;
-  }
-
-  CFDictionarySetValue(add_query, kSecClass, kSecClassGenericPassword);
-  CFDictionarySetValue(add_query, kSecAttrService, service);
-  CFDictionarySetValue(add_query, kSecAttrAccount, account);
-  CFDictionarySetValue(add_query, kSecValueData, value);
-  CFDictionarySetValue(add_query, kSecAttrAccessControl, access_control);
-  access_control = NULL;
-
-  SecItemDelete(add_query);
-  status = SecItemAdd(add_query, NULL);
-  if (status != errSecSuccess) {
-    if (error_msg != NULL) *error_msg = dup_osstatus_message(status);
-    goto cleanup;
-  }
-
-  printf("[C] keychain item saved\n");
-
-  read_query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
-    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-  if (read_query == NULL) {
-    if (error_msg != NULL) *error_msg = strdup("CFDictionaryCreateMutable failed (read)");
-    goto cleanup;
-  }
-
-  CFDictionarySetValue(read_query, kSecClass, kSecClassGenericPassword);
-  CFDictionarySetValue(read_query, kSecAttrService, service);
-  CFDictionarySetValue(read_query, kSecAttrAccount, account);
-  CFDictionarySetValue(read_query, kSecReturnData, kCFBooleanTrue);
-  CFDictionarySetValue(read_query, kSecMatchLimit, kSecMatchLimitOne);
-
-  status = SecItemCopyMatching(read_query, &result);
-  if (status != errSecSuccess) {
-    if (error_msg != NULL) *error_msg = dup_osstatus_message(status);
-    goto cleanup;
-  }
-
-  if (result != NULL && CFGetTypeID(result) == CFDataGetTypeID()) {
-    CFDataRef data = (CFDataRef) result;
-    CFIndex len = CFDataGetLength(data);
-    const UInt8 *bytes = CFDataGetBytePtr(data);
-    printf("[C] keychain item read (%ld bytes): %.*s\n", (long) len, (int) len, (const char *) bytes);
-  } else {
-    if (error_msg != NULL) *error_msg = strdup("SecItemCopyMatching returned unexpected result");
-    goto cleanup;
-  }
-
-  SecItemDelete(add_query);
-  rc = 0;
-
-cleanup:
-  if (result != NULL) CFRelease(result);
-  if (read_query != NULL) CFRelease(read_query);
-  if (add_query != NULL) {
-    SecItemDelete(add_query);
-    CFRelease(add_query);
-  }
-  if (access_control != NULL) CFRelease(access_control);
-  if (access_error != NULL) CFRelease(access_error);
-  if (value != NULL) CFRelease(value);
-  if (account != NULL) CFRelease(account);
-  if (service != NULL) CFRelease(service);
-  return rc;
-#else
-  *error_msg = strdup("Keychain APIs are unavailable on this platform");
-  return 1;
-#endif
-}
-
-// Helper to safely copy string to buffer and update size
-static int
-safe_copy_string(const char *src, char *dest, size_t *dest_size) {
-  if (dest == NULL || dest_size == NULL || *dest_size == 0) {
-    return -1;
-  }
-
-  size_t src_len = strlen(src);
-  size_t bytes_to_copy = (src_len + 1 > *dest_size) ? (*dest_size - 1) : src_len;
-
-  memcpy(dest, src, bytes_to_copy);
-  dest[bytes_to_copy] = '\0';
-  *dest_size = bytes_to_copy + 1;
-
-  return (src_len + 1 > *dest_size) ? -1 : 0;
-}
-
 #if defined(__ANDROID__)
-
 
 // Helper to find application class using the app's ClassLoader
 static jclass
@@ -798,8 +605,6 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   #ifdef __APPLE__
   int r = save_and_read_keychain_item(&error_msg);
   if (r != 0) {
-
-
     error_code = strdup("ERROR_KEYCHAIN");
     goto cleanup;
   }
@@ -838,17 +643,28 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   SIGNER_result_t result_mnemonic = SIGNER_create_mnemonic(word_count, mnemonic, MNEMONIC_LEN);
 
   if (result_mnemonic.error_code != SUCCESS) {
-    fprintf(stderr, "create mnemonic failed: %s\n", result_mnemonic.error_message);
-    js_value_t *code;
-    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_MNEMONIC", -1, &code);
-    assert(err == 0);
-    js_value_t *error_msg;
-    err = js_create_string_latin1(env, (const latin1_t *) result_mnemonic.error_message, -1, &error_msg);
-    assert(err == 0);
-    js_value_t *result;
-    err = js_create_error(env, code, error_msg, &result);
-    assert(err == 0);
-    return result;
+    error_code = strdup("ERROR_MNEMONIC");
+    error_msg = strdup(result_mnemonic.error_message);
+    goto cleanup;
+  }
+
+  if (store_mnemonic) {
+#if defined(__ANDROID__)
+    store_mnemonic_in_android_keystore(mnemonic);
+#elif defined(__APPLE__)
+  char error_buf[1024];
+  size_t error_size = sizeof(error_buf);
+  err = store_mnemonic_in_apple_keystore(mnemonic, error_buf, &error_size);
+  if (err != 0) {
+    error_code = strdup("ERROR_KEYCHAIN");
+    error_msg = strdup(error_buf);
+    goto cleanup;
+  }
+#else
+  error_code = strdup("ERROR_KEYCHAIN");
+  error_msg = strdup("storing mnemonic in keychain is not implemented on this platform");
+  goto cleanup;
+#endif
   }
 
   if (return_mnemonic) {
@@ -857,15 +673,6 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
     err = js_create_string_latin1(env, (const latin1_t *) "", -1, &result);
   }
   assert(err == 0);
-
-  if (store_mnemonic) {
-    // Here you would securely store the mnemonic, e.g., in the system keystore
-    // For this example, we just print a message
-#if defined(__ANDROID__)
-    store_mnemonic_in_android_keystore(mnemonic);
-#endif
-    printf("[C] Mnemonic stored securely (simulated)\n");
-  }
 
 cleanup:
   ; // add statement after label to prevent -Wc23-extensions warning

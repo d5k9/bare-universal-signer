@@ -16,6 +16,8 @@ target_sources(
   ${bare_signer}
   PRIVATE
     binding.c
+    binding_darwin.c
+    shared.c
 )
 
 message(STATUS "WTF3 ${CMAKE_OSX_SYSROOT}")
