@@ -29,7 +29,7 @@ log_message(const char *format, ...) {
   va_end(args);
 }
 
-  #if defined(__ANDROID__)
+#ifdef(__ANDROID__)
 #include <jni.h>
 #include <dlfcn.h>
 
@@ -789,16 +789,6 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   js_value_t *result = NULL;
 
   printf("[SIGNER]  Creating mnemonic...\n");
-
-  // todo: remove
-#if defined(__ANDROID__)
-  // ensure_javavm_initialized();
-  // char buf[100];
-  // snprintf(buf, sizeof(buf), "vm initialized: %p", javaVM);
-  // err = js_create_string_latin1(env, (const latin1_t *) buf, -1, &result);
-  // assert(err == 0);
-  // return result;
-#endif
 
   char *error_msg = NULL;
   char *error_code = NULL;

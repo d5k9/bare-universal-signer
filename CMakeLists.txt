@@ -4,23 +4,23 @@ cmake_minimum_required(VERSION 4.0)
 
 find_package(cmake-bare REQUIRED PATHS node_modules/cmake-bare)
 
-project(bare_addon C)
+project(bare_signer C)
 
-add_bare_module(bare_addon)
+add_bare_module(bare_signer)
 
 string(REPLACE "-nostdinc++" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 
 add_subdirectory(external/signer)
 
 target_sources(
-  ${bare_addon}
+  ${bare_signer}
   PRIVATE
     binding.c
 )
 
 message(STATUS "WTF3 ${CMAKE_OSX_SYSROOT}")
 
-target_link_libraries(${bare_addon}
+target_link_libraries(${bare_signer}
     PUBLIC
         signer::signer_static
 )
