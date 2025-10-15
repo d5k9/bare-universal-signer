@@ -29,7 +29,7 @@ log_message(const char *format, ...) {
   va_end(args);
 }
 
-#ifdef(__ANDROID__)
+#ifdef __ANDROID__
 #include <jni.h>
 #include <dlfcn.h>
 
