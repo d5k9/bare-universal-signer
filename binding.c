@@ -12,9 +12,6 @@
 #endif
 
 int
-save_and_read_keychain_item(char **error_msg);
-
-int
 get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size);
 
 static js_value_t*
@@ -604,13 +601,6 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
 
   char *error_msg = NULL;
   char *error_code = NULL;
-  #ifdef __APPLE__
-  int r = save_and_read_keychain_item(&error_msg);
-  if (r != 0) {
-    error_code = strdup("ERROR_KEYCHAIN");
-    goto cleanup;
-  }
-  #endif
 
   size_t argc = 3;
   js_value_t *argv[3];
