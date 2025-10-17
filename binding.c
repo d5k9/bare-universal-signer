@@ -581,6 +581,8 @@ int
 get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size) {
 #ifdef __ANDROID__
   return get_mnemonic_from_android_keystore(out_mnemonic, mnemonic_size, out_error, error_size);
+#elif defined(__APPLE__)
+  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "retrieving mnemonic from the keystore is not implemented on this platform";
@@ -654,7 +656,7 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
 #elif defined(__APPLE__)
   char error_buf[1024];
   size_t error_size = sizeof(error_buf);
-  err = store_mnemonic_in_apple_keystore(mnemonic, error_buf, &error_size);
+  err = store_mnemonic_in_apple_keychain(mnemonic, error_buf, &error_size);
   if (err != 0) {
     error_code = strdup("ERROR_KEYCHAIN");
     error_msg = strdup(error_buf);

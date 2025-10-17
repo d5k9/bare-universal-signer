@@ -47,7 +47,7 @@ copy_osstatus_message(OSStatus status, char *dest, size_t *dest_size) {
 }
 
 int
-store_mnemonic_in_apple_keystore(const char *mnemonic, char *error_msg, size_t *error_size) {
+store_mnemonic_in_apple_keychain(const char *mnemonic, char *error_msg, size_t *error_size) {
   int rc = -1;
 
   if (mnemonic == NULL || strlen(mnemonic) == 0) {
@@ -141,6 +141,84 @@ cleanup:
   if (account != NULL) CFRelease(account);
   if (service != NULL) CFRelease(service);
 
+  return rc;
+}
+
+// Returns 0 on success, -1 on error
+// On input: *mnemonic_size and *error_size contain buffer sizes
+// On output: *mnemonic_size and *error_size contain actual bytes written (including null terminator)
+int
+get_mnemonic_from_apple_keychain(char *out_mnemonic, size_t *mnemonic_size, char *error_msg, size_t *error_size) {
+  int rc = -1;
+
+  OSStatus status;
+  CFTypeRef result = NULL;
+  CFMutableDictionaryRef read_query = NULL;
+  CFStringRef service = NULL;
+  CFStringRef account = NULL;
+
+   if (out_mnemonic == NULL || mnemonic_size == NULL) {
+    safe_copy_string("Invalid arguments", error_msg, error_size);
+    goto cleanup;
+  }
+  
+  service = CFStringCreateWithCString(kCFAllocatorDefault, BARE_SIGNER_SERVICE, kCFStringEncodingUTF8);
+  if (service == NULL) {
+    safe_copy_string("CFStringCreateWithCString failed for service", error_msg, error_size);
+    goto cleanup;
+  }
+
+  account = CFStringCreateWithCString(kCFAllocatorDefault, BARE_SIGNER_ACCOUNT, kCFStringEncodingUTF8);
+  if (account == NULL) {
+    safe_copy_string("CFStringCreateWithCString failed for account", error_msg, error_size);
+    goto cleanup;
+  }
+
+  read_query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  if (read_query == NULL) {
+    safe_copy_string("CFDictionaryCreateMutable failed (read)", error_msg, error_size);
+    goto cleanup;
+  }
+
+  CFDictionarySetValue(read_query, kSecClass, kSecClassGenericPassword);
+  CFDictionarySetValue(read_query, kSecAttrService, service);
+  CFDictionarySetValue(read_query, kSecAttrAccount, account);
+  CFDictionarySetValue(read_query, kSecReturnData, kCFBooleanTrue);
+  CFDictionarySetValue(read_query, kSecMatchLimit, kSecMatchLimitOne);
+
+  status = SecItemCopyMatching(read_query, &result);
+  if (status != errSecSuccess) {
+    copy_osstatus_message(status, error_msg, error_size);
+    goto cleanup;
+  }
+
+  if (result == NULL || CFGetTypeID(result) != CFDataGetTypeID()) {
+    safe_copy_string("SecItemCopyMatching returned unexpected result", error_msg, error_size);
+    goto cleanup;
+  }
+
+  CFDataRef data = (CFDataRef) result;
+  CFIndex len = CFDataGetLength(data);
+  const UInt8 *bytes = CFDataGetBytePtr(data);
+
+  if (len > *mnemonic_size - 1) {
+    safe_copy_string("Mnemonic output buffer too small", error_msg, error_size);
+    goto cleanup;
+  }
+
+  memcpy(out_mnemonic, bytes, len);
+  out_mnemonic[len] = '\0';
+  *mnemonic_size = len + 1;
+  // printf("[C] keychain item read (%ld bytes): %.*s\n", (long) len, (int) len, (const char *) bytes);
+
+  rc = 0;
+
+cleanup:
+  if (result != NULL) CFRelease(result);
+  if (read_query != NULL) CFRelease(read_query);
+  if (account != NULL) CFRelease(account);
+  if (service != NULL) CFRelease(service);
   return rc;
 }
 
