@@ -65,172 +65,378 @@ ensure_javavm_initialized(void) {
 }
 #endif
 
+enum { bare_signer_SIGNATURE_LEN = 64 };
+enum { bare_signer_MNEMONIC_LEN = 256 };
+enum { bare_signer_MAX_ERROR_LEN = 4096 };
+
+typedef struct {
+  uv_work_t work;
+  js_env_t *env;
+  js_deferred_t *deferred;
+  char* mnemonic; // could be NULL if getting from keystore
+  char* password;
+  char* path;
+  Curve curve;
+  void* data;
+  size_t data_len;
+  char* error_msg;
+  unsigned char signature[bare_signer_SIGNATURE_LEN];
+} bare_signer_sign_work_context_t;
+
+static void
+bare_signer_sign_async_do(uv_work_t *req) {
+  bare_signer_sign_work_context_t *ctx = (bare_signer_sign_work_context_t *) req->data;
+
+  if (ctx->password == NULL) {
+    ctx->error_msg = strdup("password is NULL");
+    return;
+  }
+
+  if (ctx->path == NULL) {
+    ctx->error_msg = strdup("path is NULL");
+    return;
+  }
+
+  if (ctx->data == NULL) {
+    ctx->error_msg = strdup("data is NULL");
+    return;
+  }
+
+  if (ctx->data_len == 0) {
+    ctx->error_msg = strdup("data_len is 0");
+    return;
+  }
+
+  char mnemonic[bare_signer_MNEMONIC_LEN] = {0};
+  int err;
+  if (ctx->mnemonic == NULL) {
+    size_t mnemonic_len = bare_signer_MNEMONIC_LEN;
+    char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
+    size_t error_len = bare_signer_MAX_ERROR_LEN;
+    err = get_mnemonic_from_keystore(mnemonic, &mnemonic_len, error_msg, &error_len);
+    if (err != 0) {
+      ctx->error_msg = strdup(error_msg);
+      return;
+    }
+  } else {
+    size_t ln = strlen(ctx->mnemonic);
+    if (ln >= bare_signer_MNEMONIC_LEN) {
+      ctx->error_msg = strdup("mnemonic is too long");
+      return;
+    }
+    strcpy(mnemonic, ctx->mnemonic);
+    memset(ctx->mnemonic, 0, ln);
+  }
+
+  SIGNER_result_t result_sign = SIGNER_sign_with_mnemonic(
+    mnemonic,
+    ctx->password,
+    ctx->path,
+    ctx->curve,
+    ctx->data,
+    ctx->data_len, 
+    ctx->signature,
+    sizeof(ctx->signature)
+  );
+
+  memset(mnemonic, 0, sizeof(mnemonic));
+
+  if (result_sign.error_code != SUCCESS) {
+    if (strlen(result_sign.error_message) > 0) {
+      ctx->error_msg = strdup(result_sign.error_message);
+    } else {
+      ctx->error_msg = strdup("unknown signing error");
+    }
+    return;
+  }
+}
+
+static void
+bare_signer_sign_async_done(uv_work_t *req, int status) {
+  int e;
+  bare_signer_sign_work_context_t *ctx = (bare_signer_sign_work_context_t *) req->data;
+
+  js_handle_scope_t *scope;
+  e = js_open_handle_scope(ctx->env, &scope);
+  assert(e == 0);
+
+  // todo: handle errors
+
+  if (status != 0) {
+    js_value_t* error = mk_error(ctx->env, "SIGN_ERROR", "uv work request failed");
+    e = js_reject_deferred(ctx->env, ctx->deferred, error);
+    assert(e == 0);
+    goto cleanup;
+  }
+
+  if (ctx->error_msg != NULL) {
+    js_value_t* error = mk_error(ctx->env, "SIGN_ERROR", ctx->error_msg);
+    e = js_reject_deferred(ctx->env, ctx->deferred, error);
+    assert(e == 0);
+    goto cleanup;
+  }
+
+  void *sig_data;
+
+  js_value_t *result;
+  e = js_create_arraybuffer(ctx->env, sizeof(ctx->signature), &sig_data, &result);
+  assert(e == 0);
+  memcpy(sig_data, ctx->signature, sizeof(ctx->signature));
+  e = js_resolve_deferred(ctx->env, ctx->deferred, result);
+  assert(e == 0);
+
+cleanup:
+
+  e = js_close_handle_scope(ctx->env, scope);
+  assert(e == 0);
+
+  if (ctx->mnemonic != NULL) {
+    free(ctx->mnemonic);
+  }
+  if (ctx->password != NULL) {
+    free(ctx->password);
+  }
+  if (ctx->path != NULL) {
+    free(ctx->path);
+  }
+  if (ctx->data != NULL) {
+    free(ctx->data);
+  }
+  if (ctx->error_msg != NULL) {
+    free(ctx->error_msg);
+  }
+  free(ctx);
+}
+
 static js_value_t *
 bare_signer_sign(js_env_t *env, js_callback_info_t *info) {
   int err;
+  js_value_t *error;
 
-  const size_t args_num = 8;
+  char *mnemonic = NULL;
+
+  char *password = NULL;
+  char *path = NULL;
+  char *curve_str = NULL;
+  Curve curve;
+
+  js_deferred_t *deferred;
+  js_value_t *promise;
+  err = js_create_promise(env, &deferred, &promise);
+  assert(err == 0);
+
+  enum { args_num = 8 };
   size_t argc = args_num;
   js_value_t *argv[args_num];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
   assert(argc == 8);
-  
+
+  if (argc != 8) {
+    error = mk_error(env, "SIGN_ERROR", "invalid number of arguments, expected 8");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+
   bool ok;
-  err = js_is_string(env, argv[0], &ok);
+  err = js_is_boolean(env, argv[7], &ok);
   assert(err == 0);
   if (!ok) {
-    printf("[bare_signer_sign] argument 1 is not a string\n");
-
-    js_value_t *code;
-    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_ARG1", -1, &code);
-    assert(err == 0);
-    js_value_t *error_msg;
-    err = js_create_string_latin1(env, (const latin1_t *) "argument 1 is not a string", -1, &error_msg);
-    assert(err == 0);
-    js_value_t *result;
-    err = js_create_error(env, code, error_msg, &result);
-    assert(err == 0);
-
-    return result;
+    error = mk_error(env, "SIGN_ERROR", "argument 8 must be a boolean");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
   }
-
-  const size_t LN = 4024;
-  unsigned char mnemonic[LN];
-  unsigned char password[LN];
-  unsigned char path[LN];
-  unsigned char curve_str[LN];
-  size_t actual_ln;
-
-  err = js_get_value_string_latin1(env, argv[1], (latin1_t *) &password, LN, &actual_ln);
-  assert(err == 0);
-  if (actual_ln >= LN) {
-    fprintf(stderr, "password is too long: %zu\n", actual_ln);
-    return NULL;
-  }
-  password[actual_ln] = '\0';
-  
-  err = js_get_value_string_latin1(env, argv[2], (latin1_t *) &path, LN, &actual_ln);
-  assert(err == 0);
-  if (actual_ln >= LN) {
-    fprintf(stderr, "path is too long: %zu\n", actual_ln);
-    return NULL;
-  }
-  path[actual_ln] = '\0';
-
-  err = js_get_value_string_latin1(env, argv[3], (latin1_t *) &curve_str, LN, &actual_ln);
-  assert(err == 0);
-  if (actual_ln >= LN) {
-    fprintf(stderr, "curve is too long: %zu\n", actual_ln);
-    return NULL;
-  }
-  curve_str[actual_ln] = '\0';
-
-  Curve curve;
-  if (strcmp((const char*)curve_str, "secp256k1") == 0) {
-    curve = CURVE_SECP256K1;
-  } else if (strcmp((const char*)curve_str, "ed25519") == 0) {
-    curve = CURVE_ED25519;
-  } else {
-    fprintf(stderr, "unknown curve: %s\n", curve_str);
-    js_value_t *code;
-    err = js_create_string_latin1(env, (const latin1_t *) "ERROR_CURVE", -1, &code);
-    assert(err == 0);
-    js_value_t *error_msg;
-    err = js_create_string_latin1(env, (const latin1_t *) "unsupported curve", -1, &error_msg);
-    assert(err == 0);
-    js_value_t *result;
-    err = js_create_error(env, code, error_msg, &result);
-    assert(err == 0);
-    return result;
-  }
-
-  void *data;
-  err = js_get_arraybuffer_info(env, argv[4], &data, NULL);
-  assert(err == 0);
-
-  int64_t offset;
-  err = js_get_value_int64(env, argv[5], &offset);
-  assert(err == 0);
-
-  int64_t data_len;
-  err = js_get_value_int64(env, argv[6], &data_len);
-  assert(err == 0);
 
   bool _get_mnemonic_from_keystore;
   err = js_get_value_bool(env, argv[7], &_get_mnemonic_from_keystore);
   assert(err == 0);
 
-  if (_get_mnemonic_from_keystore) {
-    size_t mnemonic_len = LN;
-    memset(mnemonic, 0, LN);
-    size_t error_len = LN;
-    char error_msg[LN];
-    err = get_mnemonic_from_keystore((char*) mnemonic, &mnemonic_len, error_msg, &error_len);
-    if (err != 0) {
-      js_value_t *error = mk_error(env, "KEYSTORE_ERROR", error_msg);
-      err = js_throw(env, error);
-      assert(err == 0);
-      return NULL;
-    }
-  } else {
-    err = js_get_value_string_latin1(env, argv[0], (latin1_t *) &mnemonic, LN, &actual_ln);
-    assert(err == 0);
+  size_t actual_ln;
 
-    if (actual_ln >= LN) {
-      fprintf(stderr, "mnemonic is too long: %zu\n", actual_ln);
-      return NULL;
+  if (!_get_mnemonic_from_keystore) {
+    err = js_is_string(env, argv[0], &ok);
+    assert(err == 0);
+    if (!ok) {
+      error = mk_error(env, "SIGN_ERROR", "argument 1 must be a string");
+      js_reject_deferred(env, deferred, error);
+      goto cleanup;
     }
+
+    mnemonic = malloc(bare_signer_MNEMONIC_LEN);
+    assert(mnemonic != NULL);
+    err = js_get_value_string_utf8(env, argv[0], (utf8_t *) mnemonic, bare_signer_MNEMONIC_LEN-1, &actual_ln);
+    assert(err == 0);
     mnemonic[actual_ln] = '\0';
   }
 
-  const size_t sig_len = 64;
-  uint8_t signature[sig_len];
-  
-  SIGNER_result_t result_sign = SIGNER_sign_with_mnemonic(
-    (const char*) mnemonic, 
-    (const char*) password, 
-    (const char*) path, 
-    curve,
-    &((uint8_t*)data)[offset], 
-    data_len, 
-    signature,
-    sig_len
-  );
-  
-  if (result_sign.error_code != SUCCESS) {
-    log_message("Signing failed: %s", result_sign.error_message);
-    js_value_t *error = mk_error(env, "SIGN_ERROR", result_sign.error_message);
-    err = js_throw(env, error);
-    assert(err == 0);
-    return NULL;
+  err = js_is_string(env, argv[1], &ok);
+  assert(err == 0);
+  if (!ok) {
+    error = mk_error(env, "SIGN_ERROR", "argument 2 must be a string");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
   }
-  log_message("Signed successfully");
+  err = js_get_value_string_utf8(env, argv[1], NULL, 0, &actual_ln);
+  assert(err == 0);
+  password = malloc(actual_ln+1);
+  assert(password != NULL);
+  err = js_get_value_string_utf8(env, argv[1], (utf8_t *) password, actual_ln+1, NULL);
+  assert(err == 0);
+  password[actual_ln] = '\0';
 
+  err = js_is_string(env, argv[2], &ok);
+  assert(err == 0);
+  if (!ok) {
+    error = mk_error(env, "SIGN_ERROR", "argument 3 must be a string");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+  err = js_get_value_string_utf8(env, argv[2], NULL, 0, &actual_ln);
+  assert(err == 0);
+  path = malloc(actual_ln+1);
+  assert(path != NULL);
+  err = js_get_value_string_utf8(env, argv[2], (utf8_t *) path, actual_ln+1, NULL);
+  assert(err == 0);
+  path[actual_ln] = '\0';
 
-  void *sig_data;
+  err = js_is_string(env, argv[3], &ok);
+  assert(err == 0);
+  if (!ok) {
+    error = mk_error(env, "SIGN_ERROR", "argument 4 must be a string");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+  err = js_get_value_string_utf8(env, argv[3], NULL, 0, &actual_ln);
+  assert(err == 0);
+  curve_str = malloc(actual_ln+1);
+  assert(curve_str != NULL);
+  err = js_get_value_string_utf8(env, argv[3], (utf8_t *) curve_str, actual_ln+1, NULL);
+  assert(err == 0);
+  curve_str[actual_ln] = '\0';
+  if (strcmp((const char*)curve_str, "secp256k1") == 0) {
+    curve = CURVE_SECP256K1;
+  } else if (strcmp((const char*)curve_str, "ed25519") == 0) {
+    curve = CURVE_ED25519;
+  } else {
+    char error_msg[256];
+    snprintf(error_msg, sizeof(error_msg), "unknown curve: %s\n", curve_str);
+    error = mk_error(env, "SIGN_ERROR", error_msg);
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
 
-  js_value_t *result;
-  err = js_create_arraybuffer(env, sig_len, &sig_data, &result);
+  err = js_is_arraybuffer(env, argv[4], &ok);
+  assert(err == 0);
+  if (!ok) {
+    error = mk_error(env, "SIGN_ERROR", "argument 5 (data) must be an ArrayBuffer");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+  void *data;
+  size_t buffer_size;
+  err = js_get_arraybuffer_info(env, argv[4], &data, &buffer_size);
   assert(err == 0);
 
-  memcpy(sig_data, signature, sig_len);
+  err = js_is_int32(env, argv[5], &ok);
+  assert(err == 0);
+  if (!ok) {
+    error = mk_error(env, "SIGN_ERROR", "argument 6 (offset) must be an int");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+  int64_t offset;
+  err = js_get_value_int64(env, argv[5], &offset);
+  assert(err == 0);
 
-  return result;
+  err = js_is_int32(env, argv[6], &ok);
+  assert(err == 0);
+  if (!ok) {
+    error = mk_error(env, "SIGN_ERROR", "argument 7 (data_len) must be an int");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+  int64_t data_len;
+  err = js_get_value_int64(env, argv[6], &data_len);
+  assert(err == 0);
+
+  if (offset < 0 || data_len < 0) {
+    error = mk_error(env, "SIGN_ERROR", "offset and data_len must be non-negative");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+
+  if ((size_t)offset + (size_t)data_len > buffer_size) {
+    char error_msg[256];
+    snprintf(error_msg, sizeof(error_msg),
+      "offset (%lld) + data_len (%lld) exceeds buffer size (%zu)",
+      (long long)offset, (long long)data_len, buffer_size);
+    error = mk_error(env, "SIGN_ERROR", error_msg);
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+
+  log_message("sign with mnemonic: %s, %s, %s, %s, %d, %d",
+     (mnemonic != NULL) ? mnemonic : "<from keystore>",
+     (password != NULL) ? password : "<null password>",
+     (path != NULL) ? path : "<null path>",
+     curve_str,
+     (int) offset,
+     (int) data_len);
+
+  bare_signer_sign_work_context_t *ctx = calloc(1, sizeof(bare_signer_sign_work_context_t));
+  assert(ctx != NULL);
+  ctx->work.data = ctx;
+  ctx->env = env;
+  ctx->deferred = deferred;
+  ctx->mnemonic = mnemonic;
+  mnemonic = NULL; // would be freed in ctx cleanup
+  ctx->password = password;
+  password = NULL; // would be freed in ctx cleanup
+  ctx->path = path;
+  path = NULL; // would be freed in ctx cleanup
+  ctx->curve = curve;
+  ctx->data = malloc(data_len);
+  assert(ctx->data != NULL);
+  memcpy(ctx->data, (unsigned char *)data + offset, data_len);
+  ctx->data_len = data_len;
+
+  uv_loop_t *loop;
+  err = js_get_env_loop(env, &loop);
+  assert(err == 0);
+
+  err = uv_queue_work(loop, &ctx->work, bare_signer_sign_async_do, bare_signer_sign_async_done);
+  assert(err == 0);
+
+cleanup:
+
+  if (mnemonic != NULL) {
+    free(mnemonic);
+  }
+  if (password != NULL) {
+    free(password);
+  }
+  if (path != NULL) {
+    free(path);
+  }
+  if (curve_str != NULL) {
+    free(curve_str);
+  }
+
+  return promise;
 }
 
 static js_value_t *
 bare_addon_get_public_key(js_env_t *env, js_callback_info_t *info) {
   int err;
 
-  const size_t args_num = 4;  
+  enum { args_num = 4 };
   size_t argc = args_num;
   js_value_t *argv[args_num];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
   assert(argc == 4);
 
-  const size_t LN = 4024;
+  enum { LN = 4024 };
   unsigned char mnemonic[LN];
   unsigned char password[LN];
   unsigned char path[LN];
