@@ -426,7 +426,7 @@ cleanup:
 }
 
 static js_value_t *
-bare_addon_get_public_key(js_env_t *env, js_callback_info_t *info) {
+bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
   int err;
 
   enum { args_num = 4 };
@@ -892,7 +892,7 @@ cleanup:
 }
 
 static js_value_t *
-bare_addon_exports(js_env_t *env, js_value_t *exports) {
+bare_signer_exports(js_env_t *env, js_value_t *exports) {
   int err;
 
 #define V(name, fn) \
@@ -905,11 +905,11 @@ bare_addon_exports(js_env_t *env, js_value_t *exports) {
   }
 
   V("sign", bare_signer_sign)
-  V("getPublicKey", bare_addon_get_public_key)
+  V("getPublicKey", bare_signer_get_public_key)
   V("createMnemonic", bare_signer_create_mnemonic)
 #undef V
 
   return exports;
 }
 
-BARE_MODULE(bare_addon, bare_addon_exports)
+BARE_MODULE(bare_signer, bare_signer_exports)

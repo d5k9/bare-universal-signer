@@ -1,6 +1,5 @@
 const binding = require('./binding')
 
-exports.hello = binding.hello
 exports.sign = function({
     mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
     password = '',
@@ -22,9 +21,14 @@ exports.sign = function({
 }
 
 exports.getPublicKey = function(mnemonic, password, path, curve) {
-    // mnemonic, password, path & curve are strings
-    // Returns a Buffer containing the public key
-    return binding.getPublicKey(mnemonic, password, path, curve);
+    try {
+        // mnemonic, password, path & curve are strings
+        // Returns a Buffer containing the public key
+        let result = binding.getPublicKey(mnemonic, password, path, curve);
+        return Promise.resolve(result);
+    } catch (e) {
+        return Promise.reject(e);
+    }
 }
 
 exports.createMnemonic = function({
@@ -32,5 +36,10 @@ exports.createMnemonic = function({
     returnMnemonic = false, // if true, function returns the mnemonic as a plain text
     storeMnemonic = true,   // if true, mnemonic is stored securely in the system keystore
 } = {}) {
-    return binding.createMnemonic(wordCount, returnMnemonic, storeMnemonic);
+    try {
+        let result = binding.createMnemonic(wordCount, returnMnemonic, storeMnemonic);
+        return Promise.resolve(result);
+    } catch (e) {
+        return Promise.reject(e);
+    }
 }
