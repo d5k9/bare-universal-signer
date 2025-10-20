@@ -20,11 +20,22 @@ exports.sign = function({
         data.byteLength, get_mnemonic_from_keystore);
 }
 
-exports.getPublicKey = function(mnemonic, password, path, curve) {
+exports.getPublicKey = function({
+    mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
+    password = '',
+    path = "m/44'/60'/0'/0/0",
+    curve = "secp256k1"
+} = {}) {
+    var get_mnemonic_from_keystore = false;
+    if (typeof(mnemonic) === 'undefined') {
+        get_mnemonic_from_keystore = true;
+        mnemonic = '';
+    }
+
     try {
         // mnemonic, password, path & curve are strings
         // Returns a Buffer containing the public key
-        let result = binding.getPublicKey(mnemonic, password, path, curve);
+        let result = binding.getPublicKey(mnemonic, password, path, curve, get_mnemonic_from_keystore);
         return Promise.resolve(result);
     } catch (e) {
         return Promise.reject(e);
