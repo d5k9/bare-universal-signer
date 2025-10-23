@@ -5,8 +5,8 @@
 
 #include "binding.h"
 
-const char *BARE_SIGNER_SERVICE = "bare-signer-service";
-const char *BARE_SIGNER_ACCOUNT = "bare-signer-account";
+const char *SIGNER_DEFAULT_SERVICE = "bare-signer-service";
+const char *SIGNER_DEFAULT_ACCOUNT = "mnemonic";
 
 static char *
 dup_osstatus_message(OSStatus status) {
@@ -46,14 +46,52 @@ copy_osstatus_message(OSStatus status, char *dest, size_t *dest_size) {
   return safe_copy_string(fallback, dest, dest_size);
 }
 
+// Map access control string to iOS SecAccessControlCreateFlags
+static SecAccessControlCreateFlags
+map_access_control_string(const char *access_control_str) {
+  if (access_control_str == NULL) {
+    // Default: UserPresence
+    return kSecAccessControlUserPresence;
+  }
+
+  if (strcmp(access_control_str, "UserPresence") == 0) {
+    return kSecAccessControlUserPresence;
+  } else if (strcmp(access_control_str, "BiometryAny") == 0) {
+    return kSecAccessControlBiometryAny;
+  } else if (strcmp(access_control_str, "BiometryCurrentSet") == 0) {
+    return kSecAccessControlBiometryCurrentSet;
+  }
+
+  // Default if unknown
+  return kSecAccessControlUserPresence;
+}
+
 int
-store_mnemonic_in_apple_keychain(const char *mnemonic, char *error_msg, size_t *error_size) {
+store_mnemonic_in_apple_keychain(
+  const char *mnemonic,
+  const char *service_param,
+  const char *account_param,
+  const char *access_control_str,
+  char *error_msg,
+  size_t *error_size
+) {
   int rc = -1;
 
   if (mnemonic == NULL || strlen(mnemonic) == 0) {
     safe_copy_string("mnemonic is NULL or empty", error_msg, error_size);
     return -1;
   }
+
+  // Use defaults if parameters are NULL
+  const char *service_name = (service_param != NULL && strlen(service_param) > 0)
+    ? service_param
+    : SIGNER_DEFAULT_SERVICE;
+
+  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
+    ? account_param
+    : SIGNER_DEFAULT_ACCOUNT;
+
+  SecAccessControlCreateFlags access_flags = map_access_control_string(access_control_str);
 
   CFStringRef service = NULL;
   CFStringRef account = NULL;
@@ -63,13 +101,13 @@ store_mnemonic_in_apple_keychain(const char *mnemonic, char *error_msg, size_t *
   CFMutableDictionaryRef add_query = NULL;
   OSStatus status;
 
-  service = CFStringCreateWithCString(kCFAllocatorDefault, BARE_SIGNER_SERVICE, kCFStringEncodingUTF8);
+  service = CFStringCreateWithCString(kCFAllocatorDefault, service_name, kCFStringEncodingUTF8);
   if (service == NULL) {
     safe_copy_string("CFStringCreateWithCString failed for service", error_msg, error_size);
     goto cleanup;
   }
 
-  account = CFStringCreateWithCString(kCFAllocatorDefault, BARE_SIGNER_ACCOUNT, kCFStringEncodingUTF8);
+  account = CFStringCreateWithCString(kCFAllocatorDefault, account_name, kCFStringEncodingUTF8);
   if (account == NULL) {
     safe_copy_string("CFStringCreateWithCString failed for account", error_msg, error_size);
     goto cleanup;
@@ -84,8 +122,7 @@ store_mnemonic_in_apple_keychain(const char *mnemonic, char *error_msg, size_t *
   access_control = SecAccessControlCreateWithFlags(
     kCFAllocatorDefault,
     kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-    kSecAccessControlBiometryAny,
-    // kSecAccessControlUserPresence,
+    access_flags,
     &access_error
   );
   if (access_control == NULL) {
@@ -148,7 +185,14 @@ cleanup:
 // On input: *mnemonic_size and *error_size contain buffer sizes
 // On output: *mnemonic_size and *error_size contain actual bytes written (including null terminator)
 int
-get_mnemonic_from_apple_keychain(char *out_mnemonic, size_t *mnemonic_size, char *error_msg, size_t *error_size) {
+get_mnemonic_from_apple_keychain(
+  char *out_mnemonic,
+  size_t *mnemonic_size,
+  const char *service_param,
+  const char *account_param,
+  char *error_msg,
+  size_t *error_size
+) {
   int rc = -1;
 
   OSStatus status;
@@ -157,18 +201,27 @@ get_mnemonic_from_apple_keychain(char *out_mnemonic, size_t *mnemonic_size, char
   CFStringRef service = NULL;
   CFStringRef account = NULL;
 
-   if (out_mnemonic == NULL || mnemonic_size == NULL) {
+  if (out_mnemonic == NULL || mnemonic_size == NULL) {
     safe_copy_string("Invalid arguments", error_msg, error_size);
     goto cleanup;
   }
-  
-  service = CFStringCreateWithCString(kCFAllocatorDefault, BARE_SIGNER_SERVICE, kCFStringEncodingUTF8);
+
+  // Use defaults if parameters are NULL
+  const char *service_name = (service_param != NULL && strlen(service_param) > 0)
+    ? service_param
+    : SIGNER_DEFAULT_SERVICE;
+
+  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
+    ? account_param
+    : SIGNER_DEFAULT_ACCOUNT;
+
+  service = CFStringCreateWithCString(kCFAllocatorDefault, service_name, kCFStringEncodingUTF8);
   if (service == NULL) {
     safe_copy_string("CFStringCreateWithCString failed for service", error_msg, error_size);
     goto cleanup;
   }
 
-  account = CFStringCreateWithCString(kCFAllocatorDefault, BARE_SIGNER_ACCOUNT, kCFStringEncodingUTF8);
+  account = CFStringCreateWithCString(kCFAllocatorDefault, account_name, kCFStringEncodingUTF8);
   if (account == NULL) {
     safe_copy_string("CFStringCreateWithCString failed for account", error_msg, error_size);
     goto cleanup;
