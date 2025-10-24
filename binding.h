@@ -27,6 +27,14 @@ get_mnemonic_from_apple_keychain(
   size_t *error_size
 );
 
+int
+delete_mnemonic_from_apple_keychain(
+  const char *service,      // NULL for default
+  const char *account,      // NULL for default
+  char *error_msg,
+  size_t *error_size
+);
+
 #endif
 
 #endif // BINDING_H
