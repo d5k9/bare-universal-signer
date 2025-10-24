@@ -275,4 +275,73 @@ cleanup:
   return rc;
 }
 
+// Delete mnemonic from Apple Keychain
+// Returns 0 on success, -1 on error
+int
+delete_mnemonic_from_apple_keychain(
+  const char *service_param,
+  const char *account_param,
+  char *error_msg,
+  size_t *error_size
+) {
+  int rc = -1;
+
+  OSStatus status;
+  CFMutableDictionaryRef delete_query = NULL;
+  CFStringRef service = NULL;
+  CFStringRef account = NULL;
+
+  // Use defaults if parameters are NULL
+  const char *service_name = (service_param != NULL && strlen(service_param) > 0)
+    ? service_param
+    : SIGNER_DEFAULT_SERVICE;
+
+  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
+    ? account_param
+    : SIGNER_DEFAULT_ACCOUNT;
+
+  service = CFStringCreateWithCString(kCFAllocatorDefault, service_name, kCFStringEncodingUTF8);
+  if (service == NULL) {
+    safe_copy_string("CFStringCreateWithCString failed for service", error_msg, error_size);
+    goto cleanup;
+  }
+
+  account = CFStringCreateWithCString(kCFAllocatorDefault, account_name, kCFStringEncodingUTF8);
+  if (account == NULL) {
+    safe_copy_string("CFStringCreateWithCString failed for account", error_msg, error_size);
+    goto cleanup;
+  }
+
+  delete_query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  if (delete_query == NULL) {
+    safe_copy_string("CFDictionaryCreateMutable failed (delete)", error_msg, error_size);
+    goto cleanup;
+  }
+
+  CFDictionarySetValue(delete_query, kSecClass, kSecClassGenericPassword);
+  CFDictionarySetValue(delete_query, kSecAttrService, service);
+  CFDictionarySetValue(delete_query, kSecAttrAccount, account);
+
+  status = SecItemDelete(delete_query);
+  if (status != errSecSuccess) {
+    // Treat "item not found" as a success
+    if (status == errSecItemNotFound) { // The error code for item not found
+      rc = 0;
+      goto cleanup;
+    }
+    // For all other errors, report and fail
+    copy_osstatus_message(status, error_msg, error_size);
+    goto cleanup;
+  }
+
+  rc = 0;
+
+cleanup:
+  if (delete_query != NULL) CFRelease(delete_query);
+  if (account != NULL) CFRelease(account);
+  if (service != NULL) CFRelease(service);
+  return rc;
+}
+
 #endif
