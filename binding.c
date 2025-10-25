@@ -42,10 +42,10 @@ ensure_javavm_initialized(void) {
     return;
   }
 
-  // Dynamically load the get_global_jvm function from libapp2.so
-  void* handle = dlopen("libapp2.so", RTLD_LAZY);
+  // Dynamically load the get_global_jvm function from libandroid-lib.so
+  void* handle = dlopen("libandroid-lib.so", RTLD_LAZY);
   if (handle == NULL) {
-    fprintf(stderr, "[bare] Failed to dlopen libapp2.so: %s\n", dlerror());
+    fprintf(stderr, "[bare] Failed to dlopen libandroid-lib.so: %s\n", dlerror());
     return;
   }
 
@@ -82,6 +82,8 @@ typedef struct {
   char* error_msg;
   unsigned char signature[bare_signer_SIGNATURE_LEN];
 } bare_signer_sign_work_context_t;
+
+#define HELPER_CLS "com.idyllicvision.bare.signer.SecureDataHelper"
 
 static void
 bare_signer_sign_async_do(uv_work_t *req) {
@@ -629,7 +631,7 @@ store_mnemonic_in_android_keystore(const char *mnemonic) {
   assert(result == JNI_OK && env != NULL);
 
 // new
-  jclass helperClass = find_app_class(env, "com.example.app2.SecureDataHelper");
+  jclass helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
     __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find SecureDataHelper class");
     goto done;
@@ -696,7 +698,7 @@ get_mnemonic_from_android_keystore(char *out_mnemonic, size_t *mnemonic_size, ch
 
   int ret = -1;
 
-  jclass helperClass = find_app_class(env, "com.example.app2.SecureDataHelper");
+  jclass helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
     if (out_error && error_size) {
       safe_copy_string("Failed to find SecureDataHelper class", out_error, error_size);
