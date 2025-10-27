@@ -4,7 +4,7 @@
 #include <utf.h>
 #include <string.h>
 #include <stdio.h>
-#include "signer/signer.hpp"
+#include "signer/signer.h"
 #include "binding.h"
 
 #ifdef __ANDROID__
@@ -77,7 +77,7 @@ typedef struct {
   char* mnemonic; // could be NULL if getting from keystore
   char* password;
   char* path;
-  Curve curve;
+  signer_curve_e curve;
   void* data;
   size_t data_len;
   char* error_msg;
@@ -129,22 +129,25 @@ bare_signer_sign_async_do(uv_work_t *req) {
     memset(ctx->mnemonic, 0, ln);
   }
 
-  SIGNER_result_t result_sign = SIGNER_sign_with_mnemonic(
+  char error_message[bare_signer_MAX_ERROR_LEN] = {0};
+  signer_error_code_e signer_result = signer_sign_with_mnemonic(
     mnemonic,
     ctx->password,
     ctx->path,
     ctx->curve,
-    ctx->data,
-    ctx->data_len, 
+    (const uint8_t*)ctx->data,
+    ctx->data_len,
     ctx->signature,
-    sizeof(ctx->signature)
+    sizeof(ctx->signature),
+    error_message,
+    sizeof(error_message)
   );
 
   memset(mnemonic, 0, sizeof(mnemonic));
 
-  if (result_sign.error_code != SUCCESS) {
-    if (strlen(result_sign.error_message) > 0) {
-      ctx->error_msg = strdup(result_sign.error_message);
+  if (signer_result != SIGNER_ERROR_CODE_SUCCESS) {
+    if (strlen(error_message) > 0) {
+      ctx->error_msg = strdup(error_message);
     } else {
       ctx->error_msg = strdup("unknown signing error");
     }
@@ -288,7 +291,7 @@ bare_signer_sign(js_env_t *env, js_callback_info_t *info) {
   char *password = NULL;
   char *path = NULL;
   char *curve_str = NULL;
-  Curve curve;
+  signer_curve_e curve;
 
   js_deferred_t *deferred;
   js_value_t *promise;
@@ -384,9 +387,9 @@ bare_signer_sign(js_env_t *env, js_callback_info_t *info) {
   assert(err == 0);
   curve_str[actual_ln] = '\0';
   if (strcmp((const char*)curve_str, "secp256k1") == 0) {
-    curve = CURVE_SECP256K1;
+    curve = SIGNER_CURVE_SECP256K1;
   } else if (strcmp((const char*)curve_str, "ed25519") == 0) {
-    curve = CURVE_ED25519;
+    curve = SIGNER_CURVE_ED25519;
   } else {
     char error_msg[256];
     snprintf(error_msg, sizeof(error_msg), "unknown curve: %s\n", curve_str);
@@ -501,9 +504,10 @@ typedef struct {
   js_deferred_t *deferred;
   char* password;
   char* path;
-  Curve curve;
+  signer_curve_e curve;
   char* error_msg;
   unsigned char public_key[bare_signer_PUBLIC_KEY_LEN];
+  size_t public_key_len;
 } bare_signer_get_public_key_work_context_t;
 
 static void
@@ -531,20 +535,24 @@ bare_signer_get_public_key_async_do(uv_work_t *req) {
     return;
   }
 
-  SIGNER_result_t result_pk = SIGNER_get_public_key(
-      mnemonic, 
-      ctx->password, 
-      ctx->path, 
+  char error_message[bare_signer_MAX_ERROR_LEN] = {0};
+  ctx->public_key_len = sizeof(ctx->public_key);
+  signer_error_code_e signer_result = signer_get_public_key(
+      mnemonic,
+      ctx->password,
+      ctx->path,
       ctx->curve,
       ctx->public_key,
-      sizeof(ctx->public_key)
+      &ctx->public_key_len,
+      error_message,
+      sizeof(error_message)
   );
 
   memset(mnemonic, 0, sizeof(mnemonic));
 
-  if (result_pk.error_code != SUCCESS) {
-    if (strlen(result_pk.error_message) > 0) {
-      ctx->error_msg = strdup(result_pk.error_message);
+  if (signer_result != SIGNER_ERROR_CODE_SUCCESS) {
+    if (strlen(error_message) > 0) {
+      ctx->error_msg = strdup(error_message);
     } else {
       ctx->error_msg = strdup("unknown get_public_key error");
     }
@@ -578,12 +586,9 @@ bare_signer_get_public_key_async_done(uv_work_t *req, int status) {
   void *sig_data;
 
   js_value_t *result;
-  // todo: this length should be get from the SIGNER_get_public_key function after refactoring.
-  const size_t pubkey_len = (ctx->curve == CURVE_SECP256K1) ? 33 : 32;
-  assert(pubkey_len <= bare_signer_PUBLIC_KEY_LEN);
-  e = js_create_arraybuffer(ctx->env, pubkey_len, &sig_data, &result);
+  e = js_create_arraybuffer(ctx->env, ctx->public_key_len, &sig_data, &result);
   assert(e == 0);
-  memcpy(sig_data, ctx->public_key, pubkey_len);
+  memcpy(sig_data, ctx->public_key, ctx->public_key_len);
   e = js_resolve_deferred(ctx->env, ctx->deferred, result);
   assert(e == 0);
 
@@ -615,7 +620,7 @@ bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
   char *mnemonic = NULL;
   char *password = NULL;
   char *path = NULL;
-  Curve curve;
+  signer_curve_e curve;
   char *curve_str = NULL;
 
   int e;
@@ -656,9 +661,9 @@ bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
     goto cleanup;
   }
   if (strcmp((const char*)curve_str, "secp256k1") == 0) {
-    curve = CURVE_SECP256K1;
+    curve = SIGNER_CURVE_SECP256K1;
   } else if (strcmp((const char*)curve_str, "ed25519") == 0) {
-    curve = CURVE_ED25519;
+    curve = SIGNER_CURVE_ED25519;
   } else {
     snprintf(error_msg2, sizeof(error_msg2), "unknown curve: %s\n", curve_str);
     js_reject_deferred(env, deferred, mk_error(env, "GET_PUBLIC_KEY_ERROR", error_msg2));
@@ -679,19 +684,22 @@ bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
       goto cleanup;
     }
 
-    const size_t pubkey_len = (curve == CURVE_SECP256K1) ? 33 : 32;
     uint8_t public_key[33];
-    SIGNER_result_t result_pubkey = SIGNER_get_public_key(
-      (const char*) mnemonic, 
-      (const char*) password, 
-      (const char*) path, 
+    size_t pubkey_len = sizeof(public_key);
+    char error_message[bare_signer_MAX_ERROR_LEN] = {0};
+    signer_error_code_e signer_result = signer_get_public_key(
+      (const char*) mnemonic,
+      (const char*) password,
+      (const char*) path,
       curve,
       public_key,
-      pubkey_len
+      &pubkey_len,
+      error_message,
+      sizeof(error_message)
     );
-  
-    if (result_pubkey.error_code != SUCCESS) {
-      snprintf(error_msg2, sizeof(error_msg2), "get_public_key: %s", result_pubkey.error_message);
+
+    if (signer_result != SIGNER_ERROR_CODE_SUCCESS) {
+      snprintf(error_msg2, sizeof(error_msg2), "get_public_key: %s", error_message);
       js_reject_deferred(env, deferred, mk_error(env, "GET_PUBLIC_KEY_ERROR", error_msg2));
       goto cleanup;
     }
@@ -1047,11 +1055,18 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   enum { MNEMONIC_LEN = 256 }; // simulate constexpr
   char mnemonic[MNEMONIC_LEN];
 
-  SIGNER_result_t result_mnemonic = SIGNER_create_mnemonic(word_count, mnemonic, MNEMONIC_LEN);
+  char error_message[bare_signer_MAX_ERROR_LEN] = {0};
+  signer_error_code_e signer_result = signer_create_mnemonic(
+    word_count,
+    mnemonic,
+    MNEMONIC_LEN,
+    error_message,
+    sizeof(error_message)
+  );
 
-  if (result_mnemonic.error_code != SUCCESS) {
+  if (signer_result != SIGNER_ERROR_CODE_SUCCESS) {
     error_code = strdup("ERROR_MNEMONIC");
-    error_msg = strdup(result_mnemonic.error_message);
+    error_msg = strdup(error_message);
     goto cleanup;
   }
 
