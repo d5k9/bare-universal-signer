@@ -1090,11 +1090,17 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   }
 
   if (return_mnemonic) {
-    err = js_create_string_latin1(env, (const latin1_t *) mnemonic, -1, &result);
+    size_t mnemonic_len = strlen(mnemonic);
+    void *buffer_data;
+    err = js_create_arraybuffer(env, mnemonic_len, &buffer_data, &result);
+    assert(err == 0);
+    memcpy(buffer_data, mnemonic, mnemonic_len);
   } else {
-    err = js_create_string_latin1(env, (const latin1_t *) "", -1, &result);
+    err = js_create_arraybuffer(env, 0, NULL, &result);
+    assert(err == 0);
   }
-  assert(err == 0);
+
+  memset(mnemonic, 0, sizeof(mnemonic));
 
 cleanup:
   ; // add statement after label to prevent -Wc23-extensions warning
