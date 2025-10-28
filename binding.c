@@ -65,7 +65,7 @@ ensure_javavm_initialized(void) {
 }
 #endif
 
-enum { bare_signer_SIGNATURE_LEN = 64 };
+enum { bare_signer_SIGNATURE_LEN = 65 };
 enum { bare_signer_PUBLIC_KEY_LEN = 33 };
 enum { bare_signer_MNEMONIC_LEN = 256 };
 enum { bare_signer_MAX_ERROR_LEN = 4096 };
@@ -82,6 +82,7 @@ typedef struct {
   size_t data_len;
   char* error_msg;
   unsigned char signature[bare_signer_SIGNATURE_LEN];
+  size_t signature_len;
 } bare_signer_sign_work_context_t;
 
 static void
@@ -130,6 +131,7 @@ bare_signer_sign_async_do(uv_work_t *req) {
   }
 
   char error_message[bare_signer_MAX_ERROR_LEN] = {0};
+  ctx->signature_len = sizeof(ctx->signature);
   signer_error_code_e signer_result = signer_sign_with_mnemonic(
     mnemonic,
     ctx->password,
@@ -138,7 +140,7 @@ bare_signer_sign_async_do(uv_work_t *req) {
     (const uint8_t*)ctx->data,
     ctx->data_len,
     ctx->signature,
-    sizeof(ctx->signature),
+    &ctx->signature_len,
     error_message,
     sizeof(error_message)
   );
@@ -181,9 +183,9 @@ bare_signer_sign_async_done(uv_work_t *req, int status) {
   void *sig_data;
 
   js_value_t *result;
-  e = js_create_arraybuffer(ctx->env, sizeof(ctx->signature), &sig_data, &result);
+  e = js_create_arraybuffer(ctx->env, ctx->signature_len, &sig_data, &result);
   assert(e == 0);
-  memcpy(sig_data, ctx->signature, sizeof(ctx->signature));
+  memcpy(sig_data, ctx->signature, ctx->signature_len);
   e = js_resolve_deferred(ctx->env, ctx->deferred, result);
   assert(e == 0);
 
