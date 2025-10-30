@@ -11,8 +11,14 @@
 #include <android/log.h>
 #endif
 
+typedef struct {
+  char *service; // Darwin only
+  char *account; // Darwin only
+  char *access_control; // valid values: UserPresence(default, Darwin), BiometryAny (Darwin), BiometryCurrentSet (Darwin)
+} bare_signer_biometric_opts_t;
+
 int
-get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size);
+get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts);
 
 static js_value_t*
 mk_error(js_env_t *env, const char *code_str, const char *msg_str);
@@ -70,6 +76,15 @@ enum { bare_signer_PUBLIC_KEY_LEN = 33 };
 enum { bare_signer_MNEMONIC_LEN = 256 };
 enum { bare_signer_MAX_ERROR_LEN = 4096 };
 
+void
+bare_signer_biometric_opts_free(bare_signer_biometric_opts_t* opts) {
+  if (opts == NULL) return;
+  if (opts->service != NULL) free(opts->service);
+  if (opts->account != NULL) free(opts->account);
+  if (opts->access_control != NULL) free(opts->access_control);
+  free(opts);
+}
+
 typedef struct {
   uv_work_t work;
   js_env_t *env;
@@ -83,6 +98,7 @@ typedef struct {
   char* error_msg;
   unsigned char signature[bare_signer_SIGNATURE_LEN];
   size_t signature_len;
+  bare_signer_biometric_opts_t* opts;
 } bare_signer_sign_work_context_t;
 
 static void
@@ -115,7 +131,7 @@ bare_signer_sign_async_do(uv_work_t *req) {
     size_t mnemonic_len = bare_signer_MNEMONIC_LEN;
     char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
     size_t error_len = bare_signer_MAX_ERROR_LEN;
-    err = get_mnemonic_from_keystore(mnemonic, &mnemonic_len, error_msg, &error_len);
+    err = get_mnemonic_from_keystore(mnemonic, &mnemonic_len, error_msg, &error_len, ctx->opts);
     if (err != 0) {
       ctx->error_msg = strdup(error_msg);
       return;
@@ -209,6 +225,9 @@ cleanup:
   if (ctx->error_msg != NULL) {
     free(ctx->error_msg);
   }
+  if (ctx->opts != NULL) {
+    bare_signer_biometric_opts_free(ctx->opts);
+  }
   free(ctx);
 }
 
@@ -216,12 +235,6 @@ typedef struct {
   char *message;
   size_t message_len;
 } bare_signer_error_t;
-
-typedef struct {
-  char *service; // Darwin only
-  char *account; // Darwin only
-  char *access_control; // valid values: UserPresence(default, Darwin), BiometryAny (Darwin), BiometryCurrentSet (Darwin)
-} bare_signer_biometric_opts_t;
 
 // unpack the null-terminated c-string from the JS string.
 // The returned structure contains either the string or an error message.
@@ -289,6 +302,58 @@ bare_signer_js_unpack_bool(js_env_t *env, js_value_t *src, bool *dst, bare_signe
   return 0;
 }
 
+bare_signer_biometric_opts_t*
+bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer_error_t *error) {
+  bare_signer_biometric_opts_t *opts = calloc(1, sizeof(bare_signer_biometric_opts_t));
+  if (opts == NULL) return NULL;
+
+  bool success = false;
+
+  bool ok;
+  int e = js_has_named_property(env, opts_js, "service", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *service_js;
+    e = js_get_named_property(env, opts_js, "service", &service_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, service_js, &opts->service, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "account", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *account_js;
+    e = js_get_named_property(env, opts_js, "account", &account_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, account_js, &opts->account, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "access_control", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *access_control_js;
+    e = js_get_named_property(env, opts_js, "access_control", &access_control_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, access_control_js, &opts->access_control, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  success = true;
+
+cleanup:
+  if (success) {
+    return opts;
+  }
+
+  bare_signer_biometric_opts_free(opts);
+  return NULL;
+}
+
 static js_value_t *
 bare_signer_sign(js_env_t *env, js_callback_info_t *info) {
   int err;
@@ -300,21 +365,22 @@ bare_signer_sign(js_env_t *env, js_callback_info_t *info) {
   char *path = NULL;
   char *curve_str = NULL;
   signer_curve_e curve;
+  bare_signer_biometric_opts_t* opts = NULL;
 
   js_deferred_t *deferred;
   js_value_t *promise;
   err = js_create_promise(env, &deferred, &promise);
   assert(err == 0);
 
-  enum { args_num = 8 };
+  enum { args_num = 9 };
   size_t argc = args_num;
   js_value_t *argv[args_num];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
-  assert(argc == 8);
+  assert(argc == args_num);
 
-  if (argc != 8) {
-    error = mk_error(env, "SIGN_ERROR", "invalid number of arguments, expected 8");
+  if (argc != args_num) {
+    error = mk_error(env, "SIGN_ERROR", "invalid number of arguments, expected 9");
     js_reject_deferred(env, deferred, error);
     goto cleanup;
   }
@@ -331,6 +397,26 @@ bare_signer_sign(js_env_t *env, js_callback_info_t *info) {
   bool _get_mnemonic_from_keystore;
   err = js_get_value_bool(env, argv[7], &_get_mnemonic_from_keystore);
   assert(err == 0);
+
+  err = js_is_object(env, argv[8], &ok);
+  assert(err == 0);
+  if (!ok) {
+    error = mk_error(env, "SIGN_ERROR", "argument 9 must be an object");
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
+  bare_signer_error_t opts_error;
+  char opts_error_buf[bare_signer_MAX_ERROR_LEN] = {0};
+  opts_error.message = opts_error_buf;
+  opts_error.message_len = sizeof(opts_error_buf);
+  opts = bare_signer_biometric_opts_parse(env, argv[8], &opts_error);
+  if (opts == NULL) {
+    char error_msg[bare_signer_MAX_ERROR_LEN];
+    snprintf(error_msg, sizeof(error_msg), "opts: %s", opts_error.message);
+    error = mk_error(env, "SIGN_ERROR", error_msg);
+    js_reject_deferred(env, deferred, error);
+    goto cleanup;
+  }
 
   size_t actual_ln;
 
@@ -480,6 +566,8 @@ bare_signer_sign(js_env_t *env, js_callback_info_t *info) {
   assert(ctx->data != NULL);
   memcpy(ctx->data, (unsigned char *)data + offset, data_len);
   ctx->data_len = data_len;
+  ctx->opts = opts;
+  opts = NULL; // would be freed in ctx cleanup
 
   uv_loop_t *loop;
   err = js_get_env_loop(env, &loop);
@@ -502,6 +590,9 @@ cleanup:
   if (curve_str != NULL) {
     free(curve_str);
   }
+  if (opts != NULL) {
+    bare_signer_biometric_opts_free(opts);
+  }
 
   return promise;
 }
@@ -516,6 +607,7 @@ typedef struct {
   char* error_msg;
   unsigned char public_key[bare_signer_PUBLIC_KEY_LEN];
   size_t public_key_len;
+  bare_signer_biometric_opts_t* opts;
 } bare_signer_get_public_key_work_context_t;
 
 static void
@@ -537,7 +629,8 @@ bare_signer_get_public_key_async_do(uv_work_t *req) {
   char mnemonic[bare_signer_MNEMONIC_LEN] = {0};
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   size_t error_len = bare_signer_MAX_ERROR_LEN;
-  e = get_mnemonic_from_keystore(mnemonic, &mnemonic_len, error_msg, &error_len);
+
+  e = get_mnemonic_from_keystore(mnemonic, &mnemonic_len, error_msg, &error_len, ctx->opts);
   if (e != 0) {
     ctx->error_msg = strdup(error_msg);
     return;
@@ -614,6 +707,9 @@ cleanup:
   if (ctx->error_msg != NULL) {
     free(ctx->error_msg);
   }
+  if (ctx->opts != NULL) {
+    bare_signer_biometric_opts_free(ctx->opts);
+  }
   free(ctx);
 }
 
@@ -630,6 +726,7 @@ bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
   char *path = NULL;
   signer_curve_e curve;
   char *curve_str = NULL;
+  bare_signer_biometric_opts_t* opts = NULL;
 
   int e;
 
@@ -640,13 +737,13 @@ bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
 
   int err;
 
-  enum { args_num = 5 };
+  enum { args_num = 6 };
   size_t argc = args_num;
   js_value_t *argv[args_num];
   e = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(e == 0);
-  if (argc != 5) {
-    js_value_t *js_err = mk_error(env, "GET_PUBLIC_KEY_ERROR", "invalid number of arguments, expected 5");
+  if (argc != 6) {
+    js_value_t *js_err = mk_error(env, "GET_PUBLIC_KEY_ERROR", "invalid number of arguments, expected 6");
     js_reject_deferred(env, deferred, js_err);
     goto cleanup;
   }
@@ -681,6 +778,21 @@ bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
   bool mnemonic_from_keystore;
   if (bare_signer_js_unpack_bool(env, argv[4], &mnemonic_from_keystore, &error) != 0) {
     snprintf(error_msg2, sizeof(error_msg2), "mnemonic_from_keystore: %s", error.message);
+    js_reject_deferred(env, deferred, mk_error(env, "GET_PUBLIC_KEY_ERROR", error_msg2));
+    goto cleanup;
+  }
+
+  bool ok_opts;
+  e = js_is_object(env, argv[5], &ok_opts);
+  assert(e == 0);
+  if (!ok_opts) {
+    snprintf(error_msg2, sizeof(error_msg2), "argument 6 must be an object");
+    js_reject_deferred(env, deferred, mk_error(env, "GET_PUBLIC_KEY_ERROR", error_msg2));
+    goto cleanup;
+  }
+  opts = bare_signer_biometric_opts_parse(env, argv[5], &error);
+  if (opts == NULL) {
+    snprintf(error_msg2, sizeof(error_msg2), "opts: %s", error.message);
     js_reject_deferred(env, deferred, mk_error(env, "GET_PUBLIC_KEY_ERROR", error_msg2));
     goto cleanup;
   }
@@ -731,6 +843,8 @@ bare_signer_get_public_key(js_env_t *env, js_callback_info_t *info) {
     ctx->path = path;
     path = NULL; // would be freed in ctx cleanup
     ctx->curve = curve;
+    ctx->opts = opts;
+    opts = NULL; // would be freed in ctx cleanup
 
     uv_loop_t *loop;
     e = js_get_env_loop(env, &loop);
@@ -752,6 +866,9 @@ cleanup:
   }
   if (curve_str != NULL) {
     free(curve_str);
+  }
+  if (opts != NULL) {
+    bare_signer_biometric_opts_free(opts);
   }
   return promise;
 }
@@ -1006,11 +1123,13 @@ done:
 #endif
 
 int
-get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size) {
+get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
   return get_mnemonic_from_android_keystore(out_mnemonic, mnemonic_size, out_error, error_size);
 #elif defined(__APPLE__)
-  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, NULL, NULL, out_error, error_size);
+  const char *service = (opts && opts->service) ? opts->service : NULL;
+  const char *account = (opts && opts->account) ? opts->account : NULL;
+  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, service, account, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "retrieving mnemonic from the keystore is not implemented on this platform";
@@ -1021,67 +1140,6 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
   if (mnemonic_size != NULL) *mnemonic_size = 0;
   return -1;
 #endif
-}
-
-void
-bare_signer_biometric_opts_free(bare_signer_biometric_opts_t* opts) {
-  if (opts == NULL) return;
-  if (opts->service != NULL) free(opts->service);
-  if (opts->account != NULL) free(opts->account);
-  if (opts->access_control != NULL) free(opts->access_control);
-  free(opts);
-}
-
-bare_signer_biometric_opts_t*
-bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer_error_t *error) {
-  bare_signer_biometric_opts_t *opts = calloc(1, sizeof(bare_signer_biometric_opts_t));
-  if (opts == NULL) return NULL;
-
-  bool success = false;
-
-  bool ok;
-  int e = js_has_named_property(env, opts_js, "service", &ok);
-  assert(e == 0);
-  if (ok) {
-    js_value_t *service_js;
-    e = js_get_named_property(env, opts_js, "service", &service_js);
-    assert(e == 0);
-    if (bare_signer_js_unpack_str(env, service_js, &opts->service, error) != 0) {
-      goto cleanup;
-    }
-  }
-
-  e = js_has_named_property(env, opts_js, "account", &ok);
-  assert(e == 0);
-  if (ok) {
-    js_value_t *account_js;
-    e = js_get_named_property(env, opts_js, "account", &account_js);
-    assert(e == 0);
-    if (bare_signer_js_unpack_str(env, account_js, &opts->account, error) != 0) {
-      goto cleanup;
-    }
-  }
-
-  e = js_has_named_property(env, opts_js, "access_control", &ok);
-  assert(e == 0);
-  if (ok) {
-    js_value_t *access_control_js;
-    e = js_get_named_property(env, opts_js, "access_control", &access_control_js);
-    assert(e == 0);
-    if (bare_signer_js_unpack_str(env, access_control_js, &opts->access_control, error) != 0) {
-      goto cleanup;
-    }
-  }
-
-  success = true;
-
-cleanup:
-  if (success) {
-    return opts;
-  }
-
-  bare_signer_biometric_opts_free(opts);
-  return NULL;
 }
 
 static js_value_t *
