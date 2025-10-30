@@ -67,3 +67,11 @@ exports.createMnemonic = function({
         return Promise.reject(e);
     }
 }
+
+exports.deleteMnemonic = function({
+    opts = {},  // options for keychain/keystore deletion (iOS/macOS only)
+                // opts.service: keychain service name (default: "bare-signer-service")
+                // opts.account: keychain account name (default: "mnemonic")
+} = {}) {
+    return binding.deleteMnemonic(opts);
+}
