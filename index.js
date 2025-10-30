@@ -46,9 +46,16 @@ exports.createMnemonic = function({
     wordCount = 24,         // number of words in mnemonic: 12, 15, 18, 21, or 24
     returnMnemonic = false, // if true, function returns the mnemonic as a plain text
     storeMnemonic = true,   // if true, mnemonic is stored securely in the system keystore
+    opts = {},              // options for keychain/keystore storage (iOS/macOS only)
+                            // opts.service: keychain service name (default: "bare-signer-service")
+                            // opts.account: keychain account name (default: "mnemonic")
+                            // opts.access_control: biometric requirement
+                            //   - "UserPresence": device passcode or biometrics (default)
+                            //   - "BiometryAny": any enrolled biometric (Touch ID or Face ID)
+                            //   - "BiometryCurrentSet": current enrolled biometrics only
 } = {}) {
     try {
-        let result = binding.createMnemonic(wordCount, returnMnemonic, storeMnemonic);
+        let result = binding.createMnemonic(wordCount, returnMnemonic, storeMnemonic, opts);
         return Promise.resolve(result);
     } catch (e) {
         return Promise.reject(e);

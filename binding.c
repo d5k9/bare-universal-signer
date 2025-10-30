@@ -217,6 +217,12 @@ typedef struct {
   size_t message_len;
 } bare_signer_error_t;
 
+typedef struct {
+  char *service; // Darwin only
+  char *account; // Darwin only
+  char *access_control; // valid values: UserPresence(default, Darwin), BiometryAny (Darwin), BiometryCurrentSet (Darwin)
+} bare_signer_biometric_opts_t;
+
 // unpack the null-terminated c-string from the JS string.
 // The returned structure contains either the string or an error message.
 int
@@ -1017,21 +1023,91 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 #endif
 }
 
+void
+bare_signer_biometric_opts_free(bare_signer_biometric_opts_t* opts) {
+  if (opts == NULL) return;
+  if (opts->service != NULL) free(opts->service);
+  if (opts->account != NULL) free(opts->account);
+  if (opts->access_control != NULL) free(opts->access_control);
+  free(opts);
+}
+
+bare_signer_biometric_opts_t*
+bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer_error_t *error) {
+  bare_signer_biometric_opts_t *opts = calloc(1, sizeof(bare_signer_biometric_opts_t));
+  if (opts == NULL) return NULL;
+
+  bool success = false;
+
+  bool ok;
+  int e = js_has_named_property(env, opts_js, "service", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *service_js;
+    e = js_get_named_property(env, opts_js, "service", &service_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, service_js, &opts->service, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "account", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *account_js;
+    e = js_get_named_property(env, opts_js, "account", &account_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, account_js, &opts->account, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "access_control", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *access_control_js;
+    e = js_get_named_property(env, opts_js, "access_control", &access_control_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, access_control_js, &opts->access_control, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  success = true;
+
+cleanup:
+  if (success) {
+    return opts;
+  }
+
+  bare_signer_biometric_opts_free(opts);
+  return NULL;
+}
+
 static js_value_t *
 bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   int err;
   js_value_t *result = NULL;
+  js_value_t *error_js = NULL;
+  bare_signer_biometric_opts_t* opts = NULL;
 
-  printf("[SIGNER]  Creating mnemonic...\n");
+  char error_buf[bare_signer_MAX_ERROR_LEN] = {0};
+  char error_code[50] = {0};
+  bare_signer_error_t error = {
+    .message = error_buf,
+    .message_len = sizeof(error_buf)
+  };
 
-  char *error_msg = NULL;
-  char *error_code = NULL;
-
-  size_t argc = 3;
-  js_value_t *argv[3];
+  enum { args_num = 4 };
+  size_t argc = args_num;
+  js_value_t *argv[args_num];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
-  assert(argc == 3);
+  if (argc != args_num) {
+    strlcpy(error_code, "ERROR_INVALID_ARGS", sizeof(error_code));
+    strlcpy(error_buf, "invalid number of arguments, expected 4", sizeof(error_buf));
+    goto cleanup;
+  }
 
   int32_t word_count;
   err = js_get_value_int32(env, argv[0], &word_count);
@@ -1045,30 +1121,41 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
   err = js_get_value_bool(env, argv[2], &store_mnemonic);
   assert(err == 0);
 
+  bool ok;
+  err = js_is_object(env, argv[3], &ok);
+  assert(err == 0);
+  if (!ok) {
+    strlcpy(error_code, "ERROR_INVALID_OPTS", sizeof(error_code));
+    strlcpy(error_buf, "options argument must be an object", sizeof(error_buf));
+    goto cleanup;
+  }
+  opts = bare_signer_biometric_opts_parse(env, argv[3], &error);
+  if (opts == NULL) {
+    strlcpy(error_code, "ERROR_INVALID_OPTS", sizeof(error_code));
+    goto cleanup;
+  }
 
   // Validate word count
   if (word_count != 12 && word_count != 15 && word_count != 18 && word_count != 21 && word_count != 24) {
-    error_code = strdup("ERROR_WORD_COUNT");
-    error_msg = strdup("word count must be 12, 15, 18, 21, or 24");
+    strlcpy(error_code, "ERROR_WORD_COUNT", sizeof(error_code));
+    strlcpy(error_buf, "word count must be 12, 15, 18, 21, or 24", sizeof(error_buf));
     goto cleanup;
   }
 
   // Allocate buffer for mnemonic (24 words * 8 avg chars + 23 spaces + null = ~216)
   enum { MNEMONIC_LEN = 256 }; // simulate constexpr
-  char mnemonic[MNEMONIC_LEN];
+  char mnemonic[MNEMONIC_LEN] = {0};
 
-  char error_message[bare_signer_MAX_ERROR_LEN] = {0};
   signer_error_code_e signer_result = signer_create_mnemonic(
     word_count,
     mnemonic,
     MNEMONIC_LEN,
-    error_message,
-    sizeof(error_message)
+    error_buf,
+    sizeof(error_buf)
   );
 
   if (signer_result != SIGNER_ERROR_CODE_SUCCESS) {
-    error_code = strdup("ERROR_MNEMONIC");
-    error_msg = strdup(error_message);
+    strlcpy(error_code, "ERROR_MNEMONIC", sizeof(error_code));
     goto cleanup;
   }
 
@@ -1076,18 +1163,18 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
 #if defined(__ANDROID__)
     store_mnemonic_in_android_keystore(mnemonic);
 #elif defined(__APPLE__)
-  char error_buf[1024];
-  size_t error_size = sizeof(error_buf);
-  err = store_mnemonic_in_apple_keychain(mnemonic, NULL, NULL, NULL, error_buf, &error_size);
-  if (err != 0) {
-    error_code = strdup("ERROR_KEYCHAIN");
-    error_msg = strdup(error_buf);
-    goto cleanup;
-  }
+    size_t error_size = sizeof(error_buf);
+    err = store_mnemonic_in_apple_keychain(
+      mnemonic, opts->service, opts->account, opts->access_control,
+      error_buf, &error_size);
+    if (err != 0) {
+      strlcpy(error_code, "ERROR_KEYCHAIN", sizeof(error_code));
+      goto cleanup;
+    }
 #else
-  error_code = strdup("ERROR_KEYCHAIN");
-  error_msg = strdup("storing mnemonic in keychain is not implemented on this platform");
-  goto cleanup;
+    strlcpy(error_code, "ERROR_KEYCHAIN", sizeof(error_code));
+    strlcpy(error_buf, "storing mnemonic in keychain is not implemented on this platform", sizeof(error_buf));
+    goto cleanup;
 #endif
   }
 
@@ -1102,20 +1189,20 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
     assert(err == 0);
   }
 
+cleanup:
+
   memset(mnemonic, 0, sizeof(mnemonic));
 
-cleanup:
-  ; // add statement after label to prevent -Wc23-extensions warning
-  js_value_t *error = NULL;
-
   if (result == NULL) {
-    error = mk_error(env, error_code, error_msg);
+    error_js = mk_error(env, error_code, error_buf);
   }
-  if (error_code) free(error_code);
-  if (error_msg) free(error_msg);
 
-  if (error != NULL) {
-    err = js_throw(env, error);
+  if (opts != NULL) {
+    bare_signer_biometric_opts_free(opts);
+  }
+
+  if (error_js != NULL) {
+    err = js_throw(env, error_js);
     assert(err == 0);
     return NULL;
   }
