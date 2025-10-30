@@ -20,7 +20,8 @@ exports.sign = function({
     // data is a Buffer
     return binding.sign(
         mnemonic, password, path, curve, data.buffer, data.byteOffset,
-        data.byteLength, get_mnemonic_from_keystore, opts);
+        data.byteLength, get_mnemonic_from_keystore, opts)
+        .then(arrayBuffer => new Uint8Array(arrayBuffer));
 }
 
 exports.getPublicKey = function({
@@ -38,19 +39,14 @@ exports.getPublicKey = function({
         mnemonic = '';
     }
 
-    try {
-        // mnemonic, password, path & curve are strings
-        // Returns a Buffer containing the public key
-        let result = binding.getPublicKey(mnemonic, password, path, curve, get_mnemonic_from_keystore, opts);
-        return Promise.resolve(result);
-    } catch (e) {
-        return Promise.reject(e);
-    }
+    // mnemonic, password, path & curve are strings
+    return binding.getPublicKey(mnemonic, password, path, curve, get_mnemonic_from_keystore, opts)
+        .then(arrayBuffer => new Uint8Array(arrayBuffer));
 }
 
 exports.createMnemonic = function({
     wordCount = 24,         // number of words in mnemonic: 12, 15, 18, 21, or 24
-    returnMnemonic = false, // if true, function returns the mnemonic as a plain text
+    returnMnemonic = false, // if true, function returns the mnemonic as a Uint8Array
     storeMnemonic = true,   // if true, mnemonic is stored securely in the system keystore
     opts = {},              // options for keychain/keystore storage (iOS/macOS only)
                             // opts.service: keychain service name (default: "bare-signer-service")
@@ -62,7 +58,7 @@ exports.createMnemonic = function({
 } = {}) {
     try {
         let result = binding.createMnemonic(wordCount, returnMnemonic, storeMnemonic, opts);
-        return Promise.resolve(result);
+        return Promise.resolve(new Uint8Array(result));
     } catch (e) {
         return Promise.reject(e);
     }
@@ -74,4 +70,13 @@ exports.deleteMnemonic = function({
                 // opts.account: keychain account name (default: "mnemonic")
 } = {}) {
     return binding.deleteMnemonic(opts);
+}
+
+exports.readMnemonic = function({
+    opts = {},  // options for keychain/keystore retrieval (iOS/macOS only)
+                // opts.service: keychain service name (default: "bare-signer-service")
+                // opts.account: keychain account name (default: "mnemonic")
+} = {}) {
+    return binding.readMnemonic(opts)
+        .then(arrayBuffer => new Uint8Array(arrayBuffer));
 }
