@@ -9,6 +9,7 @@ exports.sign = function({
     opts = {},  // options for keychain/keystore retrieval (iOS/macOS only)
                 // opts.service: keychain service name (default: "bare-signer-service")
                 // opts.account: keychain account name (default: "mnemonic")
+                // opts.title: biometric prompt title (iOS/macOS only)
 } = {}) {
     var get_mnemonic_from_keystore = false;
     if (typeof(mnemonic) === 'undefined') {
@@ -32,6 +33,7 @@ exports.getPublicKey = function({
     opts = {},  // options for keychain/keystore retrieval (iOS/macOS only)
                 // opts.service: keychain service name (default: "bare-signer-service")
                 // opts.account: keychain account name (default: "mnemonic")
+                // opts.title: biometric prompt title (iOS/macOS only)
 } = {}) {
     var get_mnemonic_from_keystore = false;
     if (typeof(mnemonic) === 'undefined') {
@@ -76,6 +78,7 @@ exports.readMnemonic = function({
     opts = {},  // options for keychain/keystore retrieval (iOS/macOS only)
                 // opts.service: keychain service name (default: "bare-signer-service")
                 // opts.account: keychain account name (default: "mnemonic")
+                // opts.title: biometric prompt title (iOS/macOS only)
 } = {}) {
     return binding.readMnemonic(opts)
         .then(arrayBuffer => new Uint8Array(arrayBuffer));

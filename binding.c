@@ -7,14 +7,11 @@
 #include "signer/signer.h"
 #include "binding.h"
 
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
-
 typedef struct {
   char *service; // Darwin only
   char *account; // Darwin only
   char *access_control; // valid values: UserPresence(default, Darwin), BiometryAny (Darwin), BiometryCurrentSet (Darwin)
+  char *title; // Darwin only: biometric prompt title (kSecUseOperationPrompt)
 } bare_signer_biometric_opts_t;
 
 int
@@ -22,19 +19,6 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 
 static js_value_t*
 mk_error(js_env_t *env, const char *code_str, const char *msg_str);
-
-void
-log_message(const char *format, ...) {
-  va_list args;
-  va_start(args, format);
-#ifdef __ANDROID__
-  __android_log_vprint(ANDROID_LOG_INFO, "bare", format, args);
-#else
-  vprintf(format, args);
-  printf("\n");
-#endif
-  va_end(args);
-}
 
 #ifdef __ANDROID__
 #include <jni.h>
@@ -82,6 +66,7 @@ bare_signer_biometric_opts_free(bare_signer_biometric_opts_t* opts) {
   if (opts->service != NULL) free(opts->service);
   if (opts->account != NULL) free(opts->account);
   if (opts->access_control != NULL) free(opts->access_control);
+  if (opts->title != NULL) free(opts->title);
   free(opts);
 }
 
@@ -339,6 +324,17 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
     e = js_get_named_property(env, opts_js, "access_control", &access_control_js);
     assert(e == 0);
     if (bare_signer_js_unpack_str(env, access_control_js, &opts->access_control, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "title", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *title_js;
+    e = js_get_named_property(env, opts_js, "title", &title_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, title_js, &opts->title, error) != 0) {
       goto cleanup;
     }
   }
@@ -1129,7 +1125,8 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->account) ? opts->account : NULL;
-  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, service, account, out_error, error_size);
+  const char *title = (opts && opts->title) ? opts->title : NULL;
+  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, service, account, title, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "retrieving mnemonic from the keystore is not implemented on this platform";

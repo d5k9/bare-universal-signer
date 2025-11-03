@@ -5,6 +5,9 @@
 int
 safe_copy_string(const char *src, char *dest, size_t *dest_size);
 
+void
+log_message(const char *format, ...);
+
 #ifdef __APPLE__
 
 int
@@ -23,6 +26,7 @@ get_mnemonic_from_apple_keychain(
   size_t *mnemonic_size,
   const char *service,      // NULL for default
   const char *account,      // NULL for default
+  const char *title,        // biometric prompt title (kSecUseOperationPrompt); NULL for default
   char *error_msg,
   size_t *error_size
 );
