@@ -190,6 +190,7 @@ get_mnemonic_from_apple_keychain(
   size_t *mnemonic_size,
   const char *service_param,
   const char *account_param,
+  const char *title_param,
   char *error_msg,
   size_t *error_size
 ) {
@@ -200,6 +201,7 @@ get_mnemonic_from_apple_keychain(
   CFMutableDictionaryRef read_query = NULL;
   CFStringRef service = NULL;
   CFStringRef account = NULL;
+  CFStringRef title = NULL;
 
   if (out_mnemonic == NULL || mnemonic_size == NULL) {
     safe_copy_string("Invalid arguments", error_msg, error_size);
@@ -240,6 +242,13 @@ get_mnemonic_from_apple_keychain(
   CFDictionarySetValue(read_query, kSecReturnData, kCFBooleanTrue);
   CFDictionarySetValue(read_query, kSecMatchLimit, kSecMatchLimitOne);
 
+  if (title_param != NULL && strlen(title_param) > 0) {
+    title = CFStringCreateWithCString(kCFAllocatorDefault, title_param, kCFStringEncodingUTF8);
+    if (title != NULL) {
+      CFDictionarySetValue(read_query, kSecUseOperationPrompt, title);
+    }
+  }
+
   status = SecItemCopyMatching(read_query, &result);
   if (status != errSecSuccess) {
     copy_osstatus_message(status, error_msg, error_size);
@@ -270,6 +279,7 @@ get_mnemonic_from_apple_keychain(
 cleanup:
   if (result != NULL) CFRelease(result);
   if (read_query != NULL) CFRelease(read_query);
+  if (title != NULL) CFRelease(title);
   if (account != NULL) CFRelease(account);
   if (service != NULL) CFRelease(service);
   return rc;

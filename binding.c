@@ -7,18 +7,13 @@
 #include "signer/signer.h"
 #include "binding.h"
 
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
-
 typedef struct {
   char *service; // Darwin only
   char *account; // Darwin only
   char *access_control; // valid values: UserPresence(default, Darwin), BiometryAny (Darwin), BiometryCurrentSet (Darwin)
-
   bool require_biometric;       // Android
   bool allow_device_credential; // Android
-  char *title;                  // Android
+  char *title;                  // Android & Darwin biometric prompt title (kSecUseOperationPrompt)
   char *subtitle;               // Android
   char *description;            // Android
   char *cancel;                 // Android
@@ -29,19 +24,6 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 
 static js_value_t*
 mk_error(js_env_t *env, const char *code_str, const char *msg_str);
-
-void
-log_message(const char *format, ...) {
-  va_list args;
-  va_start(args, format);
-#ifdef __ANDROID__
-  __android_log_vprint(ANDROID_LOG_INFO, "bare", format, args);
-#else
-  vprintf(format, args);
-  printf("\n");
-#endif
-  va_end(args);
-}
 
 #ifdef __ANDROID__
 #include <jni.h>
@@ -1099,7 +1081,7 @@ store_mnemonic_in_android_keystore(
   helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
     if (out_error && error_size) safe_copy_string("Failed to find SecureDataHelper class", out_error, error_size);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find SecureDataHelper class");
+    log_message("Failed to find SecureDataHelper class");
     goto done;
   }
 
@@ -1141,7 +1123,7 @@ store_mnemonic_in_android_keystore(
         if (msgStr) {
           const char *msg = (*env)->GetStringUTFChars(env, msgStr, NULL);
           if (out_error && error_size) safe_copy_string(msg ? msg : "Unknown exception", out_error, error_size);
-          __android_log_print(ANDROID_LOG_ERROR, "bare", "Exception: %s", msg ? msg : "(null)");
+          log_message("Exception: %s", msg ? msg : "(null)");
           if (msg) (*env)->ReleaseStringUTFChars(env, msgStr, msg);
           (*env)->DeleteLocalRef(env, msgStr);
         } else {
@@ -1156,8 +1138,7 @@ store_mnemonic_in_android_keystore(
     if (exception) (*env)->DeleteLocalRef(env, exception);
     goto done;
   }
-
-  __android_log_print(ANDROID_LOG_INFO, "bare", "saveEncryptedTextNative completed successfully");
+  log_message("saveEncryptedTextNative completed successfully");
   rc = 0;
 
 done:
@@ -1196,7 +1177,8 @@ delete_mnemonic_from_android_keystore(
   jclass helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
     if (out_error && error_size) safe_copy_string("SecureDataHelper class not found", out_error, error_size);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "[delete] helperClass NULL");
+    log_message("[delete] helperClass NULL");
+
     goto done;
   }
 
@@ -1206,7 +1188,8 @@ delete_mnemonic_from_android_keystore(
   if (!mid) {
     if (out_error && error_size) safe_copy_string("deleteEncryptedTextNative not found", out_error, error_size);
     (*env)->ExceptionClear(env);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "[delete] methodID NULL");
+    log_message("[delete] methodID NULL");
+
     goto done;
   }
 
@@ -1228,7 +1211,8 @@ delete_mnemonic_from_android_keystore(
     jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
     const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
     if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "[delete] exception: %s", msg);
+    log_message("[delete] exception: %s", msg);
+
     if (msgStr) {
       (*env)->ReleaseStringUTFChars(env, msgStr, msg);
       (*env)->DeleteLocalRef(env, msgStr);
@@ -1237,8 +1221,8 @@ delete_mnemonic_from_android_keystore(
     if (ex) (*env)->DeleteLocalRef(env, ex);
     goto release_and_done;
   }
+  log_message("[delete] success");
 
-  __android_log_print(ANDROID_LOG_INFO, "bare", "[delete] success");
   rc = 0;
 
 release_and_done:
@@ -1274,7 +1258,8 @@ get_mnemonic_from_android_keystore(
   jclass helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
     if (out_error && error_size) safe_copy_string("SecureDataHelper class not found", out_error, error_size);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "[read] helperClass NULL");
+    log_message("[read] helperClass NULL");
+
     goto done;
   }
 
@@ -1284,7 +1269,8 @@ get_mnemonic_from_android_keystore(
   if (!mid) {
     if (out_error && error_size) safe_copy_string("getDecryptedTextNative not found", out_error, error_size);
     (*env)->ExceptionClear(env);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "[read] methodID NULL");
+    log_message("[read] methodID NULL");
+
     goto done;
   }
 
@@ -1306,7 +1292,8 @@ get_mnemonic_from_android_keystore(
     jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
     const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
     if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "[read] exception: %s", msg);
+    log_message("[read] exception: %s", msg);
+
     if (msgStr) {
       (*env)->ReleaseStringUTFChars(env, msgStr, msg);
       (*env)->DeleteLocalRef(env, msgStr);
@@ -1318,7 +1305,8 @@ get_mnemonic_from_android_keystore(
 
   if (!jResult) {
     if (out_error && error_size) safe_copy_string("Result is null", out_error, error_size);
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "[read] result is NULL");
+    log_message("[read] result is NULL");
+
     goto release_and_done;
   }
 
@@ -1330,7 +1318,8 @@ get_mnemonic_from_android_keystore(
 
   if (out_mnemonic && mnemonic_size) {
     if (safe_copy_string(res, out_mnemonic, mnemonic_size) == 0) {
-      __android_log_print(ANDROID_LOG_INFO, "bare", "[read] success, %zu bytes", *mnemonic_size);
+      log_message("[read] success, %zu bytes", *mnemonic_size);
+
       rc = 0;
     } else {
       if (out_error && error_size) safe_copy_string("mnemonic buffer too small", out_error, error_size);
@@ -1368,7 +1357,8 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->account) ? opts->account : NULL;
-  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, service, account, out_error, error_size);
+  const char *title = (opts && opts->title) ? opts->title : NULL;
+  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, service, account, title, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "retrieving mnemonic from the keystore is not implemented on this platform";
