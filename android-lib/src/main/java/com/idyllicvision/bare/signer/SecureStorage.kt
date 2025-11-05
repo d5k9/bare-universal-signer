@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -97,5 +99,71 @@ class SecureStorage(private val context: Context) {
     fun hasStoredData(): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.contains(ENCRYPTED_DATA_KEY)
+    }
+
+    @Throws(Exception::class)
+    fun clearEncryptedText(preserveKey: Boolean = true) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        if (!prefs.contains(ENCRYPTED_DATA_KEY) && !prefs.contains(IV_KEY)) {
+            Log.d("SecureStorage", "No encrypted data found. Treat as success.")
+            return
+        }
+
+        val ok = prefs.edit()
+            .remove(ENCRYPTED_DATA_KEY)
+            .remove(IV_KEY)
+            .commit()
+
+        if (!ok) {
+            throw IllegalStateException("Failed to clear encrypted data from SharedPreferences")
+        } else {
+            Log.d("SecureStorage", "Encrypted data and IV removed from SharedPreferences")
+        }
+
+        if (!preserveKey) {
+            try {
+                if (keyStore.containsAlias(KEY_ALIAS)) {
+                    keyStore.deleteEntry(KEY_ALIAS)
+                    Log.d("SecureStorage", "Keystore alias '$KEY_ALIAS' deleted")
+                } else {
+                    Log.d(
+                        "SecureStorage",
+                        "Keystore alias '$KEY_ALIAS' not found (nothing to delete)"
+                    )
+                }
+            } catch (e: Exception) {
+                throw IllegalStateException(
+                    "Failed to delete keystore key '$KEY_ALIAS': ${e.message}",
+                    e
+                )
+            }
+        }
+    }
+
+    fun deleteKeyIfExists(): Boolean {
+        return try {
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS)
+                Log.d("SecureStorage", "Keystore alias '$KEY_ALIAS' deleted")
+                true
+            } else {
+                Log.d("SecureStorage", "Keystore alias '$KEY_ALIAS' not found")
+                false
+            }
+        } catch (e: Exception) {
+            Log.e("SecureStorage", "deleteKeyIfExists failed", e)
+            false
+        }
+    }
+
+    @Throws(Exception::class)
+    fun clearAllSecureState() {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit { remove(ENCRYPTED_DATA_KEY).remove(IV_KEY) }
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS)
+        }
+        Log.d("SecureStorage", "All secure state cleared (data + key)")
     }
 }

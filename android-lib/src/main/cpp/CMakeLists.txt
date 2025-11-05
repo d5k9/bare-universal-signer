@@ -17,6 +17,7 @@ target_link_libraries(android-lib
 
 # Set C++ standard
 set_target_properties(android-lib PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
+        OUTPUT_NAME "bare-signer-android"
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
 )
