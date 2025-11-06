@@ -1,4 +1,5 @@
 plugins {
+
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
 }
@@ -33,8 +34,8 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(
-                    getDefaultProguardFile("proguard-android-optimize.txt"),
-                    "proguard-rules.pro"
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
             )
         }
     }
@@ -48,6 +49,16 @@ android {
     }
 }
 
+
+val npmAndroidDir = layout.projectDirectory.dir("../libs/android")
+
+tasks.register<Copy>("copyAarToNpmAndroid") {
+    dependsOn("assembleRelease")
+    val aar = file("$buildDir/outputs/aar/${project.name}-release.aar")
+    from(aar)
+    into(npmAndroidDir)
+    rename { "bare-signer-android.aar" } // итоговое имя, которое будет в npm-пакете
+}
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.6.1")

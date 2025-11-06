@@ -12,10 +12,14 @@
     "binding.c",
     "binding.js",
     "CMakeLists.txt",
-    "prebuilds"
+    "prebuilds",
+    "libs/android/bare-signer-android.aar"
   ],
   "addon": true,
   "scripts": {
+    "build:android": "cd ../.. && ./gradlew :external:bare-signer:android-lib:copyAarToNpmAndroid",
+    "prepare": "npm run build:android",
+    "prepack": "npm run build:android",
     "test": "prettier . --check && bare test.js"
   },
   "repository": {
