@@ -4,16 +4,3 @@ node_modules/
 package-lock.json
 .vscode/
 .DS_Store
-
-# === bare-signer Android library (sources) ===
-external/bare-signer/android-lib/.gradle/
-external/bare-signer/android-lib/.cxx/
-external/bare-signer/android-lib/build/
-external/bare-signer/android-lib/android-dist/
-external/bare-signer/android-lib/local.properties
-external/bare-signer/android-lib/**/*.aar
-external/bare-signer/android-lib/**/*.jar
-!external/bare-signer/android-lib/build.gradle.kts
-!external/bare-signer/android-lib/gradle.properties
-!external/bare-signer/android-lib/settings.gradle.kts
-!external/bare-signer/android-lib/src/**
