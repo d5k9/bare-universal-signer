@@ -57,7 +57,7 @@ tasks.register<Copy>("copyAarToNpmAndroid") {
     val aar = file("$buildDir/outputs/aar/${project.name}-release.aar")
     from(aar)
     into(npmAndroidDir)
-    rename { "bare-signer-android.aar" } // итоговое имя, которое будет в npm-пакете
+    rename { "bare-signer-android.aar" }
 }
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
