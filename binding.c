@@ -1451,11 +1451,11 @@ cleanup:
 }
 
 static js_value_t *
-bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
+bare_signer_store_mnemonic(js_env_t *env, js_callback_info_t *info) {
   int err;
-  js_value_t *result = NULL;
   js_value_t *error_js = NULL;
   bare_signer_biometric_opts_t* opts = NULL;
+  bool success = false;
 
   char error_buf[bare_signer_MAX_ERROR_LEN] = {0};
   char error_code[50] = {0};
@@ -1475,24 +1475,65 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
     goto cleanup;
   }
 
-  int32_t word_count;
-  err = js_get_value_int32(env, argv[0], &word_count);
-  assert(err == 0);
-
-  bool return_mnemonic;
-  err = js_get_value_bool(env, argv[1], &return_mnemonic);
-  assert(err == 0);
-
-  bool store_mnemonic;
-  err = js_get_value_bool(env, argv[2], &store_mnemonic);
-  assert(err == 0);
-
   bool ok;
+  err = js_is_arraybuffer(env, argv[0], &ok);
+  assert(err == 0);
+  if (!ok) {
+    strlcpy(error_code, "ERROR_INVALID_MNEMONIC", sizeof(error_code));
+    strlcpy(error_buf, "argument 1 (mnemonic) must be an ArrayBuffer", sizeof(error_buf));
+    goto cleanup;
+  }
+
+  void *mnemonic_buffer;
+  size_t buffer_size;
+  err = js_get_arraybuffer_info(env, argv[0], &mnemonic_buffer, &buffer_size);
+  assert(err == 0);
+
+  err = js_is_int32(env, argv[1], &ok);
+  assert(err == 0);
+  if (!ok) {
+    strlcpy(error_code, "ERROR_INVALID_OFFSET", sizeof(error_code));
+    strlcpy(error_buf, "argument 2 (offset) must be an int", sizeof(error_buf));
+    goto cleanup;
+  }
+  int64_t offset;
+  err = js_get_value_int64(env, argv[1], &offset);
+  assert(err == 0);
+
+  err = js_is_int32(env, argv[2], &ok);
+  assert(err == 0);
+  if (!ok) {
+    strlcpy(error_code, "ERROR_INVALID_LENGTH", sizeof(error_code));
+    strlcpy(error_buf, "argument 3 (length) must be an int", sizeof(error_buf));
+    goto cleanup;
+  }
+  int64_t mnemonic_len;
+  err = js_get_value_int64(env, argv[2], &mnemonic_len);
+  assert(err == 0);
+
+  if (offset < 0 || mnemonic_len < 0) {
+    strlcpy(error_code, "ERROR_INVALID_ARGS", sizeof(error_code));
+    strlcpy(error_buf, "offset and length must be non-negative", sizeof(error_buf));
+    goto cleanup;
+  }
+
+  if ((size_t)offset + (size_t)mnemonic_len > buffer_size) {
+    strlcpy(error_code, "ERROR_BUFFER_OVERFLOW", sizeof(error_code));
+    strlcpy(error_buf, "offset + length exceeds buffer size", sizeof(error_buf));
+    goto cleanup;
+  }
+
+  if ((size_t)mnemonic_len >= bare_signer_MNEMONIC_LEN) {
+    strlcpy(error_code, "ERROR_MNEMONIC_TOO_LONG", sizeof(error_code));
+    snprintf(error_buf, sizeof(error_buf), "mnemonic too long (max %d bytes)", bare_signer_MNEMONIC_LEN - 1);
+    goto cleanup;
+  }
+
   err = js_is_object(env, argv[3], &ok);
   assert(err == 0);
   if (!ok) {
     strlcpy(error_code, "ERROR_INVALID_OPTS", sizeof(error_code));
-    strlcpy(error_buf, "options argument must be an object", sizeof(error_buf));
+    strlcpy(error_buf, "argument 4 must be an object", sizeof(error_buf));
     goto cleanup;
   }
   opts = bare_signer_biometric_opts_parse(env, argv[3], &error);
@@ -1501,65 +1542,35 @@ bare_signer_create_mnemonic(js_env_t *env, js_callback_info_t *info) {
     goto cleanup;
   }
 
-  // Validate word count
-  if (word_count != 12 && word_count != 15 && word_count != 18 && word_count != 21 && word_count != 24) {
-    strlcpy(error_code, "ERROR_WORD_COUNT", sizeof(error_code));
-    strlcpy(error_buf, "word count must be 12, 15, 18, 21, or 24", sizeof(error_buf));
-    goto cleanup;
-  }
+  char mnemonic[bare_signer_MNEMONIC_LEN] = {0};
+  memcpy(mnemonic, (unsigned char *)mnemonic_buffer + offset, mnemonic_len);
+  mnemonic[mnemonic_len] = '\0';
 
-  // Allocate buffer for mnemonic (24 words * 8 avg chars + 23 spaces + null = ~216)
-  enum { MNEMONIC_LEN = 256 }; // simulate constexpr
-  char mnemonic[MNEMONIC_LEN] = {0};
-
-  signer_error_code_e signer_result = signer_create_mnemonic(
-    word_count,
-    mnemonic,
-    MNEMONIC_LEN,
-    error_buf,
-    sizeof(error_buf)
-  );
-
-  if (signer_result != SIGNER_ERROR_CODE_SUCCESS) {
-    strlcpy(error_code, "ERROR_MNEMONIC", sizeof(error_code));
-    goto cleanup;
-  }
-
-  if (store_mnemonic) {
 #if defined(__ANDROID__)
-    store_mnemonic_in_android_keystore(mnemonic);
+  store_mnemonic_in_android_keystore(mnemonic);
 #elif defined(__APPLE__)
-    size_t error_size = sizeof(error_buf);
-    err = store_mnemonic_in_apple_keychain(
-      mnemonic, opts->service, opts->account, opts->access_control,
-      error_buf, &error_size);
-    if (err != 0) {
-      strlcpy(error_code, "ERROR_KEYCHAIN", sizeof(error_code));
-      goto cleanup;
-    }
-#else
+  size_t error_size = sizeof(error_buf);
+  err = store_mnemonic_in_apple_keychain(
+    mnemonic, opts->service, opts->account, opts->access_control,
+    error_buf, &error_size);
+  if (err != 0) {
     strlcpy(error_code, "ERROR_KEYCHAIN", sizeof(error_code));
-    strlcpy(error_buf, "storing mnemonic in keychain is not implemented on this platform", sizeof(error_buf));
+    memset(mnemonic, 0, sizeof(mnemonic));
     goto cleanup;
+  }
+#else
+  strlcpy(error_code, "ERROR_KEYCHAIN", sizeof(error_code));
+  strlcpy(error_buf, "storing mnemonic in keychain is not implemented on this platform", sizeof(error_buf));
+  memset(mnemonic, 0, sizeof(mnemonic));
+  goto cleanup;
 #endif
-  }
 
-  if (return_mnemonic) {
-    size_t mnemonic_len = strlen(mnemonic);
-    void *buffer_data;
-    err = js_create_arraybuffer(env, mnemonic_len, &buffer_data, &result);
-    assert(err == 0);
-    memcpy(buffer_data, mnemonic, mnemonic_len);
-  } else {
-    err = js_create_arraybuffer(env, 0, NULL, &result);
-    assert(err == 0);
-  }
+  memset(mnemonic, 0, sizeof(mnemonic));
+  success = true;
 
 cleanup:
 
-  memset(mnemonic, 0, sizeof(mnemonic));
-
-  if (result == NULL) {
+  if (!success) {
     error_js = mk_error(env, error_code, error_buf);
   }
 
@@ -1573,7 +1584,7 @@ cleanup:
     return NULL;
   }
 
-  return result;
+  return NULL;
 }
 
 typedef struct {
@@ -1807,7 +1818,7 @@ bare_signer_exports(js_env_t *env, js_value_t *exports) {
 
   V("sign", bare_signer_sign)
   V("getPublicKey", bare_signer_get_public_key)
-  V("createMnemonic", bare_signer_create_mnemonic)
+  V("storeMnemonic", bare_signer_store_mnemonic)
   V("deleteMnemonic", bare_signer_delete_mnemonic)
   V("readMnemonic", bare_signer_read_mnemonic)
   V("importMnemonic", bare_signer_import_mnemonic)

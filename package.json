@@ -33,5 +33,9 @@
     "cmake-bare": "^1.6.5",
     "prettier": "^3.3.3",
     "prettier-config-standard": "^7.0.0"
+  },
+  "dependencies": {
+    "@scure/bip39": "^2.0.1",
+    "bare-crypto": "^1.12.0"
   }
 }

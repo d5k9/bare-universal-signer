@@ -1,4 +1,19 @@
 const binding = require('./binding')
+const crypto = require('bare-crypto')
+const bip39 = require('@scure/bip39');
+const { wordlist } = require('@scure/bip39/wordlists/english.js');
+
+if (!global.crypto) {
+    global.crypto = {};
+}
+
+if (!global.crypto.getRandomValues) {
+    global.crypto.getRandomValues = function(buffer) {
+        const bytes = crypto.randomBytes(buffer.length);
+        buffer.set(bytes);
+        return buffer;
+    };
+}
 
 exports.sign = function({
     mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
@@ -47,7 +62,7 @@ exports.getPublicKey = function({
 }
 
 exports.createMnemonic = function({
-    wordCount = 24,         // number of words in mnemonic: 12, 15, 18, 21, or 24
+    wordCount = 12,         // number of words in mnemonic: 12, 15, 18, 21, or 24
     returnMnemonic = false, // if true, function returns the mnemonic as a Uint8Array
     storeMnemonic = true,   // if true, mnemonic is stored securely in the system keystore
     opts = {},              // options for keychain/keystore storage (iOS/macOS only)
@@ -58,9 +73,32 @@ exports.createMnemonic = function({
                             //   - "BiometryAny": any enrolled biometric (Touch ID or Face ID)
                             //   - "BiometryCurrentSet": current enrolled biometrics only
 } = {}) {
+    const strengthMap = {
+        12: 128,
+        15: 160,
+        18: 192,
+        21: 224,
+        24: 256
+    };
+
+    const strength = strengthMap[wordCount];
+    if (!strength) {
+        return Promise.reject(new Error('wordCount must be 12, 15, 18, 21, or 24'));
+    }
+
     try {
-        let result = binding.createMnemonic(wordCount, returnMnemonic, storeMnemonic, opts);
-        return Promise.resolve(new Uint8Array(result));
+        const mnemonic = bip39.generateMnemonic(wordlist, strength);
+
+        if (storeMnemonic) {
+            const mnemonicBytes = Buffer.from(mnemonic, 'utf8');
+            binding.storeMnemonic(mnemonicBytes.buffer, mnemonicBytes.byteOffset, mnemonicBytes.byteLength, opts);
+        }
+
+        if (returnMnemonic) {
+            return Promise.resolve(Buffer.from(mnemonic, 'utf8'));
+        }
+
+        return Promise.resolve(new Uint8Array(0));
     } catch (e) {
         return Promise.reject(e);
     }
