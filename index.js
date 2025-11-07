@@ -61,7 +61,7 @@ exports.getPublicKey = function({
         .then(arrayBuffer => new Uint8Array(arrayBuffer));
 }
 
-exports.createMnemonic = function({
+exports.createMnemonic = async function({
     wordCount = 12,         // number of words in mnemonic: 12, 15, 18, 21, or 24
     returnMnemonic = false, // if true, function returns the mnemonic as a Uint8Array
     storeMnemonic = true,   // if true, mnemonic is stored securely in the system keystore
@@ -83,25 +83,21 @@ exports.createMnemonic = function({
 
     const strength = strengthMap[wordCount];
     if (!strength) {
-        return Promise.reject(new Error('wordCount must be 12, 15, 18, 21, or 24'));
+        throw new Error('wordCount must be 12, 15, 18, 21, or 24');
     }
 
-    try {
-        const mnemonic = bip39.generateMnemonic(wordlist, strength);
+    const mnemonic = bip39.generateMnemonic(wordlist, strength);
 
-        if (storeMnemonic) {
-            const mnemonicBytes = Buffer.from(mnemonic, 'utf8');
-            binding.storeMnemonic(mnemonicBytes.buffer, mnemonicBytes.byteOffset, mnemonicBytes.byteLength, opts);
-        }
-
-        if (returnMnemonic) {
-            return Promise.resolve(Buffer.from(mnemonic, 'utf8'));
-        }
-
-        return Promise.resolve(new Uint8Array(0));
-    } catch (e) {
-        return Promise.reject(e);
+    if (storeMnemonic) {
+        const mnemonicBytes = Buffer.from(mnemonic, 'utf8');
+        await binding.storeMnemonic(mnemonicBytes.buffer, mnemonicBytes.byteOffset, mnemonicBytes.byteLength, opts);
     }
+
+    if (returnMnemonic) {
+        return Buffer.from(mnemonic, 'utf8');
+    }
+
+    return new Uint8Array(0);
 }
 
 exports.deleteMnemonic = function({

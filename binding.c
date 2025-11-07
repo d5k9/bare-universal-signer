@@ -1450,141 +1450,191 @@ cleanup:
   return promise;
 }
 
+typedef struct {
+  uv_work_t work;
+  js_env_t *env;
+  js_deferred_t *deferred;
+  bare_signer_biometric_opts_t* opts;
+  char mnemonic[bare_signer_MNEMONIC_LEN];
+  char* error_msg;
+} bare_signer_store_mnemonic_work_context_t;
+
+static void
+bare_signer_store_mnemonic_async_do(uv_work_t *req) {
+  bare_signer_store_mnemonic_work_context_t *ctx = (bare_signer_store_mnemonic_work_context_t *) req->data;
+
+  char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
+  size_t error_len = bare_signer_MAX_ERROR_LEN;
+  int err = store_mnemonic_in_keystore(ctx->mnemonic, error_msg, &error_len, ctx->opts);
+  if (err != 0) {
+    ctx->error_msg = strdup(error_msg);
+    return;
+  }
+}
+
+static void
+bare_signer_store_mnemonic_async_done(uv_work_t *req, int status) {
+  int e;
+  bare_signer_store_mnemonic_work_context_t *ctx = (bare_signer_store_mnemonic_work_context_t *) req->data;
+
+  js_handle_scope_t *scope;
+  e = js_open_handle_scope(ctx->env, &scope);
+  assert(e == 0);
+
+  if (status != 0) {
+    js_value_t* error = mk_error(ctx->env, "STORE_MNEMONIC_ERROR", "uv work request failed");
+    e = js_reject_deferred(ctx->env, ctx->deferred, error);
+    assert(e == 0);
+    goto cleanup;
+  }
+
+  if (ctx->error_msg != NULL) {
+    js_value_t* error = mk_error(ctx->env, "STORE_MNEMONIC_ERROR", ctx->error_msg);
+    e = js_reject_deferred(ctx->env, ctx->deferred, error);
+    assert(e == 0);
+    goto cleanup;
+  }
+
+  js_value_t *result;
+  e = js_get_undefined(ctx->env, &result);
+  assert(e == 0);
+  e = js_resolve_deferred(ctx->env, ctx->deferred, result);
+  assert(e == 0);
+
+cleanup:
+
+  e = js_close_handle_scope(ctx->env, scope);
+  assert(e == 0);
+
+  memset(ctx->mnemonic, 0, sizeof(ctx->mnemonic));
+
+  if (ctx->error_msg != NULL) {
+    free(ctx->error_msg);
+  }
+  if (ctx->opts != NULL) {
+    bare_signer_biometric_opts_free(ctx->opts);
+  }
+  free(ctx);
+}
+
 static js_value_t *
 bare_signer_store_mnemonic(js_env_t *env, js_callback_info_t *info) {
-  int err;
-  js_value_t *error_js = NULL;
-  bare_signer_biometric_opts_t* opts = NULL;
-  bool success = false;
-
-  char error_buf[bare_signer_MAX_ERROR_LEN] = {0};
-  char error_code[50] = {0};
+  char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
+  char error_msg2[bare_signer_MAX_ERROR_LEN] = {0};
   bare_signer_error_t error = {
-    .message = error_buf,
-    .message_len = sizeof(error_buf)
+    .message = error_msg,
+    .message_len = sizeof(error_msg)
   };
+  bare_signer_biometric_opts_t* opts = NULL;
+
+  int e;
+
+  js_deferred_t *deferred;
+  js_value_t *promise;
+  e = js_create_promise(env, &deferred, &promise);
+  assert(e == 0);
 
   enum { args_num = 4 };
   size_t argc = args_num;
   js_value_t *argv[args_num];
-  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
-  assert(err == 0);
+  e = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(e == 0);
   if (argc != args_num) {
-    strlcpy(error_code, "ERROR_INVALID_ARGS", sizeof(error_code));
-    strlcpy(error_buf, "invalid number of arguments, expected 4", sizeof(error_buf));
+    js_value_t *js_err = mk_error(env, "STORE_MNEMONIC_ERROR", "invalid number of arguments, expected 4");
+    js_reject_deferred(env, deferred, js_err);
     goto cleanup;
   }
 
   bool ok;
-  err = js_is_arraybuffer(env, argv[0], &ok);
-  assert(err == 0);
+  e = js_is_arraybuffer(env, argv[0], &ok);
+  assert(e == 0);
   if (!ok) {
-    strlcpy(error_code, "ERROR_INVALID_MNEMONIC", sizeof(error_code));
-    strlcpy(error_buf, "argument 1 (mnemonic) must be an ArrayBuffer", sizeof(error_buf));
+    snprintf(error_msg2, sizeof(error_msg2), "argument 1 (mnemonic) must be an ArrayBuffer");
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
 
   void *mnemonic_buffer;
   size_t buffer_size;
-  err = js_get_arraybuffer_info(env, argv[0], &mnemonic_buffer, &buffer_size);
-  assert(err == 0);
+  e = js_get_arraybuffer_info(env, argv[0], &mnemonic_buffer, &buffer_size);
+  assert(e == 0);
 
-  err = js_is_int32(env, argv[1], &ok);
-  assert(err == 0);
+  e = js_is_int32(env, argv[1], &ok);
+  assert(e == 0);
   if (!ok) {
-    strlcpy(error_code, "ERROR_INVALID_OFFSET", sizeof(error_code));
-    strlcpy(error_buf, "argument 2 (offset) must be an int", sizeof(error_buf));
+    snprintf(error_msg2, sizeof(error_msg2), "argument 2 (offset) must be an int");
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
   int64_t offset;
-  err = js_get_value_int64(env, argv[1], &offset);
-  assert(err == 0);
+  e = js_get_value_int64(env, argv[1], &offset);
+  assert(e == 0);
 
-  err = js_is_int32(env, argv[2], &ok);
-  assert(err == 0);
+  e = js_is_int32(env, argv[2], &ok);
+  assert(e == 0);
   if (!ok) {
-    strlcpy(error_code, "ERROR_INVALID_LENGTH", sizeof(error_code));
-    strlcpy(error_buf, "argument 3 (length) must be an int", sizeof(error_buf));
+    snprintf(error_msg2, sizeof(error_msg2), "argument 3 (length) must be an int");
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
   int64_t mnemonic_len;
-  err = js_get_value_int64(env, argv[2], &mnemonic_len);
-  assert(err == 0);
+  e = js_get_value_int64(env, argv[2], &mnemonic_len);
+  assert(e == 0);
 
   if (offset < 0 || mnemonic_len < 0) {
-    strlcpy(error_code, "ERROR_INVALID_ARGS", sizeof(error_code));
-    strlcpy(error_buf, "offset and length must be non-negative", sizeof(error_buf));
+    snprintf(error_msg2, sizeof(error_msg2), "offset and length must be non-negative");
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
 
   if ((size_t)offset + (size_t)mnemonic_len > buffer_size) {
-    strlcpy(error_code, "ERROR_BUFFER_OVERFLOW", sizeof(error_code));
-    strlcpy(error_buf, "offset + length exceeds buffer size", sizeof(error_buf));
+    snprintf(error_msg2, sizeof(error_msg2), "offset + length exceeds buffer size");
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
 
   if ((size_t)mnemonic_len >= bare_signer_MNEMONIC_LEN) {
-    strlcpy(error_code, "ERROR_MNEMONIC_TOO_LONG", sizeof(error_code));
-    snprintf(error_buf, sizeof(error_buf), "mnemonic too long (max %d bytes)", bare_signer_MNEMONIC_LEN - 1);
+    snprintf(error_msg2, sizeof(error_msg2), "mnemonic too long (max %d bytes)", bare_signer_MNEMONIC_LEN - 1);
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
 
-  err = js_is_object(env, argv[3], &ok);
-  assert(err == 0);
+  e = js_is_object(env, argv[3], &ok);
+  assert(e == 0);
   if (!ok) {
-    strlcpy(error_code, "ERROR_INVALID_OPTS", sizeof(error_code));
-    strlcpy(error_buf, "argument 4 must be an object", sizeof(error_buf));
+    snprintf(error_msg2, sizeof(error_msg2), "argument 4 must be an object");
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
   opts = bare_signer_biometric_opts_parse(env, argv[3], &error);
   if (opts == NULL) {
-    strlcpy(error_code, "ERROR_INVALID_OPTS", sizeof(error_code));
+    snprintf(error_msg2, sizeof(error_msg2), "opts: %s", error.message);
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
     goto cleanup;
   }
 
-  char mnemonic[bare_signer_MNEMONIC_LEN] = {0};
-  memcpy(mnemonic, (unsigned char *)mnemonic_buffer + offset, mnemonic_len);
-  mnemonic[mnemonic_len] = '\0';
+  bare_signer_store_mnemonic_work_context_t *ctx = calloc(1, sizeof(bare_signer_store_mnemonic_work_context_t));
+  assert(ctx != NULL);
+  ctx->work.data = ctx;
+  ctx->env = env;
+  ctx->deferred = deferred;
+  memcpy(ctx->mnemonic, (unsigned char *)mnemonic_buffer + offset, mnemonic_len);
+  ctx->mnemonic[mnemonic_len] = '\0';
+  ctx->opts = opts;
+  opts = NULL;
 
-#if defined(__ANDROID__)
-  store_mnemonic_in_android_keystore(mnemonic);
-#elif defined(__APPLE__)
-  size_t error_size = sizeof(error_buf);
-  err = store_mnemonic_in_apple_keychain(
-    mnemonic, opts->service, opts->account, opts->access_control,
-    error_buf, &error_size);
-  if (err != 0) {
-    strlcpy(error_code, "ERROR_KEYCHAIN", sizeof(error_code));
-    memset(mnemonic, 0, sizeof(mnemonic));
-    goto cleanup;
-  }
-#else
-  strlcpy(error_code, "ERROR_KEYCHAIN", sizeof(error_code));
-  strlcpy(error_buf, "storing mnemonic in keychain is not implemented on this platform", sizeof(error_buf));
-  memset(mnemonic, 0, sizeof(mnemonic));
-  goto cleanup;
-#endif
+  uv_loop_t *loop;
+  e = js_get_env_loop(env, &loop);
+  assert(e == 0);
 
-  memset(mnemonic, 0, sizeof(mnemonic));
-  success = true;
+  e = uv_queue_work(loop, &ctx->work, bare_signer_store_mnemonic_async_do, bare_signer_store_mnemonic_async_done);
+  assert(e == 0);
 
 cleanup:
-
-  if (!success) {
-    error_js = mk_error(env, error_code, error_buf);
-  }
-
   if (opts != NULL) {
     bare_signer_biometric_opts_free(opts);
   }
-
-  if (error_js != NULL) {
-    err = js_throw(env, error_js);
-    assert(err == 0);
-    return NULL;
-  }
-
-  return NULL;
+  return promise;
 }
 
 typedef struct {
