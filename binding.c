@@ -1140,6 +1140,27 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 }
 
 int
+store_mnemonic_in_keystore(const char *mnemonic, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
+#ifdef __ANDROID__
+  store_mnemonic_in_android_keystore(mnemonic);
+  return 0;
+#elif defined(__APPLE__)
+  const char *service = (opts && opts->service) ? opts->service : NULL;
+  const char *account = (opts && opts->account) ? opts->account : NULL;
+  const char *access_control = (opts && opts->access_control) ? opts->access_control : NULL;
+  return store_mnemonic_in_apple_keychain(mnemonic, service, account, access_control, out_error, error_size);
+#else
+  if (out_error != NULL && error_size != NULL) {
+    const char *msg = "storing mnemonic in the keystore is not implemented on this platform";
+    safe_copy_string(msg, out_error, error_size);
+  } else if (error_size != NULL) {
+    *error_size = 0;
+  }
+  return -1;
+#endif
+}
+
+int
 delete_mnemonic_from_keystore(char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
   if (out_error != NULL && error_size != NULL) {
@@ -1555,6 +1576,222 @@ cleanup:
   return result;
 }
 
+typedef struct {
+  uv_work_t work;
+  js_env_t *env;
+  js_deferred_t *deferred;
+  bare_signer_biometric_opts_t* opts;
+  char mnemonic[bare_signer_MNEMONIC_LEN];
+  bool validate;
+  char* error_msg;
+} bare_signer_import_mnemonic_work_context_t;
+
+static void
+bare_signer_import_mnemonic_async_do(uv_work_t *req) {
+  bare_signer_import_mnemonic_work_context_t *ctx = (bare_signer_import_mnemonic_work_context_t *) req->data;
+
+  char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
+  size_t error_len = bare_signer_MAX_ERROR_LEN;
+
+  if (ctx->validate) {
+    signer_error_code_e validation_result = signer_validate_mnemonic(
+      ctx->mnemonic,
+      error_msg,
+      bare_signer_MAX_ERROR_LEN
+    );
+
+    if (validation_result != SIGNER_ERROR_CODE_SUCCESS) {
+      if (strlen(error_msg) > 0) {
+        ctx->error_msg = strdup(error_msg);
+      } else {
+        ctx->error_msg = strdup("mnemonic validation failed");
+      }
+      return;
+    }
+  }
+
+  error_len = bare_signer_MAX_ERROR_LEN;
+  int err = store_mnemonic_in_keystore(ctx->mnemonic, error_msg, &error_len, ctx->opts);
+  if (err != 0) {
+    ctx->error_msg = strdup(error_msg);
+    return;
+  }
+}
+
+static void
+bare_signer_import_mnemonic_async_done(uv_work_t *req, int status) {
+  int e;
+  bare_signer_import_mnemonic_work_context_t *ctx = (bare_signer_import_mnemonic_work_context_t *) req->data;
+
+  js_handle_scope_t *scope;
+  e = js_open_handle_scope(ctx->env, &scope);
+  assert(e == 0);
+
+  if (status != 0) {
+    js_value_t* error = mk_error(ctx->env, "IMPORT_MNEMONIC_ERROR", "uv work request failed");
+    e = js_reject_deferred(ctx->env, ctx->deferred, error);
+    assert(e == 0);
+    goto cleanup;
+  }
+
+  if (ctx->error_msg != NULL) {
+    js_value_t* error = mk_error(ctx->env, "IMPORT_MNEMONIC_ERROR", ctx->error_msg);
+    e = js_reject_deferred(ctx->env, ctx->deferred, error);
+    assert(e == 0);
+    goto cleanup;
+  }
+
+  js_value_t *result;
+  e = js_get_undefined(ctx->env, &result);
+  assert(e == 0);
+  e = js_resolve_deferred(ctx->env, ctx->deferred, result);
+  assert(e == 0);
+
+cleanup:
+
+  e = js_close_handle_scope(ctx->env, scope);
+  assert(e == 0);
+
+  memset(ctx->mnemonic, 0, sizeof(ctx->mnemonic));
+
+  if (ctx->error_msg != NULL) {
+    free(ctx->error_msg);
+  }
+  if (ctx->opts != NULL) {
+    bare_signer_biometric_opts_free(ctx->opts);
+  }
+  free(ctx);
+}
+
+static js_value_t *
+bare_signer_import_mnemonic(js_env_t *env, js_callback_info_t *info) {
+  char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
+  char error_msg2[bare_signer_MAX_ERROR_LEN] = {0};
+  bare_signer_error_t error = {
+    .message = error_msg,
+    .message_len = sizeof(error_msg)
+  };
+  bare_signer_biometric_opts_t* opts = NULL;
+
+  int e;
+
+  js_deferred_t *deferred;
+  js_value_t *promise;
+  e = js_create_promise(env, &deferred, &promise);
+  assert(e == 0);
+
+  enum { args_num = 5 };
+  size_t argc = args_num;
+  js_value_t *argv[args_num];
+  e = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(e == 0);
+  if (argc != args_num) {
+    js_value_t *js_err = mk_error(env, "IMPORT_MNEMONIC_ERROR", "invalid number of arguments, expected 5");
+    js_reject_deferred(env, deferred, js_err);
+    goto cleanup;
+  }
+
+  bool ok;
+  e = js_is_arraybuffer(env, argv[0], &ok);
+  assert(e == 0);
+  if (!ok) {
+    snprintf(error_msg2, sizeof(error_msg2), "argument 1 must be an ArrayBuffer");
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+
+  void *mnemonic_buffer;
+  size_t buffer_size;
+  e = js_get_arraybuffer_info(env, argv[0], &mnemonic_buffer, &buffer_size);
+  assert(e == 0);
+
+  e = js_is_int32(env, argv[1], &ok);
+  assert(e == 0);
+  if (!ok) {
+    snprintf(error_msg2, sizeof(error_msg2), "argument 2 (offset) must be an int");
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+  int64_t offset;
+  e = js_get_value_int64(env, argv[1], &offset);
+  assert(e == 0);
+
+  e = js_is_int32(env, argv[2], &ok);
+  assert(e == 0);
+  if (!ok) {
+    snprintf(error_msg2, sizeof(error_msg2), "argument 3 (length) must be an int");
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+  int64_t mnemonic_len;
+  e = js_get_value_int64(env, argv[2], &mnemonic_len);
+  assert(e == 0);
+
+  if (offset < 0 || mnemonic_len < 0) {
+    snprintf(error_msg2, sizeof(error_msg2), "offset and length must be non-negative");
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+
+  if ((size_t)offset + (size_t)mnemonic_len > buffer_size) {
+    snprintf(error_msg2, sizeof(error_msg2), "offset + length exceeds buffer size");
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+
+  if ((size_t)mnemonic_len >= bare_signer_MNEMONIC_LEN) {
+    snprintf(error_msg2, sizeof(error_msg2), "mnemonic too long (max %d bytes)", bare_signer_MNEMONIC_LEN - 1);
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+
+  bool validate;
+  if (bare_signer_js_unpack_bool(env, argv[3], &validate, &error) != 0) {
+    snprintf(error_msg2, sizeof(error_msg2), "validate: %s", error.message);
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+
+  bool ok_opts;
+  e = js_is_object(env, argv[4], &ok_opts);
+  assert(e == 0);
+  if (!ok_opts) {
+    snprintf(error_msg2, sizeof(error_msg2), "argument 5 must be an object");
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+  opts = bare_signer_biometric_opts_parse(env, argv[4], &error);
+  if (opts == NULL) {
+    snprintf(error_msg2, sizeof(error_msg2), "opts: %s", error.message);
+    js_reject_deferred(env, deferred, mk_error(env, "IMPORT_MNEMONIC_ERROR", error_msg2));
+    goto cleanup;
+  }
+
+  bare_signer_import_mnemonic_work_context_t *ctx = calloc(1, sizeof(bare_signer_import_mnemonic_work_context_t));
+  assert(ctx != NULL);
+  ctx->work.data = ctx;
+  ctx->env = env;
+  ctx->deferred = deferred;
+  memcpy(ctx->mnemonic, (unsigned char *)mnemonic_buffer + offset, mnemonic_len);
+  ctx->mnemonic[mnemonic_len] = '\0';
+  ctx->validate = validate;
+  ctx->opts = opts;
+  opts = NULL;
+
+  uv_loop_t *loop;
+  e = js_get_env_loop(env, &loop);
+  assert(e == 0);
+
+  e = uv_queue_work(loop, &ctx->work, bare_signer_import_mnemonic_async_do, bare_signer_import_mnemonic_async_done);
+  assert(e == 0);
+
+cleanup:
+  if (opts != NULL) {
+    bare_signer_biometric_opts_free(opts);
+  }
+  return promise;
+}
+
 static js_value_t *
 bare_signer_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -1573,6 +1810,7 @@ bare_signer_exports(js_env_t *env, js_value_t *exports) {
   V("createMnemonic", bare_signer_create_mnemonic)
   V("deleteMnemonic", bare_signer_delete_mnemonic)
   V("readMnemonic", bare_signer_read_mnemonic)
+  V("importMnemonic", bare_signer_import_mnemonic)
 #undef V
 
   return exports;
