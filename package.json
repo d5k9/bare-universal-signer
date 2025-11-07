@@ -17,7 +17,7 @@
   ],
   "addon": true,
   "scripts": {
-    "build:android": "cd ../.. && ./gradlew :external:bare-signer:android-lib:copyAarToNpmAndroid",
+    "build:android": "./rebuild.sh",
     "prepare": "npm run build:android",
     "prepack": "npm run build:android",
     "test": "prettier . --check && bare test.js"
