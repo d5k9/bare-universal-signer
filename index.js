@@ -1,7 +1,16 @@
 const binding = require('./binding')
 const crypto = require('bare-crypto')
-const bip39 = require('@scure/bip39');
-const { wordlist } = require('@scure/bip39/wordlists/english.js');
+
+// Polyfills must be set up before importing modules that need them
+if (!global.TextEncoder) {
+    const { TextEncoder } = require('bare-encoding');
+    global.TextEncoder = TextEncoder;
+}
+
+if (!global.TextDecoder) {
+    const { TextDecoder } = require('bare-encoding');
+    global.TextDecoder = TextDecoder;
+}
 
 if (!global.crypto) {
     global.crypto = {};
@@ -15,7 +24,15 @@ if (!global.crypto.getRandomValues) {
     };
 }
 
-exports.sign = function({
+const bip39 = require('@scure/bip39');
+const { wordlist } = require('@scure/bip39/wordlists/english.js');
+const { mnemonicToSeedSync } = require('@scure/bip39');
+const { HDKey } = require('@scure/bip32');
+const { HDKey: HDKeyEd25519 } = require('micro-key-producer/slip10.js');
+const { secp256k1 } = require('@noble/curves/secp256k1.js');
+const { ed25519 } = require('@noble/curves/ed25519.js');
+
+exports.sign = async function({
     mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
     password = '',
     path = "m/44'/60'/0'/0/0",
@@ -26,18 +43,25 @@ exports.sign = function({
                 // opts.account: keychain account name (default: "mnemonic")
                 // opts.title: biometric prompt title (iOS/macOS only)
 } = {}) {
-    var get_mnemonic_from_keystore = false;
     if (typeof(mnemonic) === 'undefined') {
-        get_mnemonic_from_keystore = true;
-        mnemonic = '';
+        const mnemonicBytes = await binding.readMnemonic(opts);
+        mnemonic = Buffer.from(mnemonicBytes).toString('utf8');
     }
 
-    // mnemonic, password, path & curve are strings
-    // data is a Buffer
-    return binding.sign(
-        mnemonic, password, path, curve, data.buffer, data.byteOffset,
-        data.byteLength, get_mnemonic_from_keystore, opts)
-        .then(arrayBuffer => new Uint8Array(arrayBuffer));
+    const seed = mnemonicToSeedSync(mnemonic, password);
+    if (curve === 'ed25519') {
+        const masterKey = HDKeyEd25519.fromMasterSeed(seed);
+        const childKey = masterKey.derive(path);
+        const signature = ed25519.sign(data, childKey.privateKey);
+        return signature;
+    } else if (curve === 'secp256k1') {
+        const masterKey = HDKey.fromMasterSeed(seed);
+        const childKey = masterKey.derive(path);
+        const signature = secp256k1.sign(data, childKey.privateKey, { format: 'recovered' });
+        return signature;
+    } else {
+        throw new Error(`Unsupported curve: ${curve}`);
+    }
 }
 
 exports.getPublicKey = function({
