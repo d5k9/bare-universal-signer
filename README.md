@@ -8,6 +8,7 @@ Template repository for creating Bare native addons. For information on how to u
 
 ```console
 git submodule update --remote --recursive --init
+npm install
 ```
 
 Script to build ios & ios-simulator bundles:
