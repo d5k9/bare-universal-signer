@@ -64,7 +64,7 @@ exports.sign = async function({
     }
 }
 
-exports.getPublicKey = function({
+exports.getPublicKey = async function({
     mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
     password = '',
     path = "m/44'/60'/0'/0/0",
@@ -74,15 +74,23 @@ exports.getPublicKey = function({
                 // opts.account: keychain account name (default: "mnemonic")
                 // opts.title: biometric prompt title (iOS/macOS only)
 } = {}) {
-    var get_mnemonic_from_keystore = false;
     if (typeof(mnemonic) === 'undefined') {
-        get_mnemonic_from_keystore = true;
-        mnemonic = '';
+        const mnemonicBytes = await binding.readMnemonic(opts);
+        mnemonic = Buffer.from(mnemonicBytes).toString('utf8');
     }
 
-    // mnemonic, password, path & curve are strings
-    return binding.getPublicKey(mnemonic, password, path, curve, get_mnemonic_from_keystore, opts)
-        .then(arrayBuffer => new Uint8Array(arrayBuffer));
+    const seed = mnemonicToSeedSync(mnemonic, password);
+    if (curve === 'ed25519') {
+        const masterKey = HDKeyEd25519.fromMasterSeed(seed);
+        const childKey = masterKey.derive(path);
+        return new Uint8Array(childKey.publicKey);
+    } else if (curve === 'secp256k1') {
+        const masterKey = HDKey.fromMasterSeed(seed);
+        const childKey = masterKey.derive(path);
+        return new Uint8Array(childKey.publicKey);
+    } else {
+        throw new Error(`Unsupported curve: ${curve}`);
+    }
 }
 
 exports.createMnemonic = async function({
