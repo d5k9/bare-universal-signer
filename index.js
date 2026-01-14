@@ -151,18 +151,26 @@ exports.readMnemonic = function({
 }
 
 exports.importMnemonic = function({
-    mnemonic,       // Uint8Array containing the mnemonic to import
-    validate = true,  // if true, validate mnemonic before storing (default: true)
-    opts = {},      // options for keychain/keystore storage (iOS/macOS only)
-                    // opts.service: keychain service name (default: "bare-signer-service")
-                    // opts.account: keychain account name (default: "mnemonic")
-                    // opts.access_control: biometric requirement
-                    //   - "UserPresence": device passcode or biometrics (default)
-                    //   - "BiometryAny": any enrolled biometric (Touch ID or Face ID)
-                    //   - "BiometryCurrentSet": current enrolled biometrics only
+    mnemonic,        // Uint8Array containing the mnemonic to import
+    validate = true, // if true, validate mnemonic before storing (default: true)
+    opts = {},       // options for keychain/keystore storage (iOS/macOS only)
+                     // opts.service: keychain service name (default: "bare-signer-service")
+                     // opts.account: keychain account name (default: "mnemonic")
+                     // opts.access_control: biometric requirement
+                     //   - "UserPresence": device passcode or biometrics (default)
+                     //   - "BiometryAny": any enrolled biometric (Touch ID or Face ID)
+                     //   - "BiometryCurrentSet": current enrolled biometrics only
 } = {}) {
     if (!mnemonic || !(mnemonic instanceof Uint8Array)) {
         return Promise.reject(new Error('mnemonic must be a Uint8Array'));
     }
-    return binding.importMnemonic(mnemonic.buffer, mnemonic.byteOffset, mnemonic.byteLength, validate, opts);
+
+    if (validate) {
+        const mnemonicStr = Buffer.from(mnemonic).toString('utf8');
+        if (!bip39.validateMnemonic(mnemonicStr, wordlist)) {
+            return Promise.reject(new Error('invalid mnemonic'));
+        }
+    }
+
+    return binding.storeMnemonic(mnemonic.buffer, mnemonic.byteOffset, mnemonic.byteLength, opts);
 }
