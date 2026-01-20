@@ -64,6 +64,7 @@ exports.sign = async function({
     }
 }
 
+
 exports.getPublicKey = async function({
     mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
     password = '',
@@ -92,6 +93,40 @@ exports.getPublicKey = async function({
         throw new Error(`Unsupported curve: ${curve}`);
     }
 }
+
+// exports.getExtendedPublicKey = async function({
+//     mnemonic, // if mnemonic is undefined, we get the mnemonic from the secure keystore
+//     password = '',
+//     path = "m/44'/0'/0'",
+//     curve = "secp256k1",
+//     network = "testnet",  // "testnet" or "mainnet"
+//     opts = {},  // options for keychain/keystore retrieval (iOS/macOS only)
+//                 // opts.service: keychain service name (default: "bare-signer-service")
+//                 // opts.account: keychain account name (default: "mnemonic")
+//                 // opts.title: biometric prompt title (iOS/macOS only)
+// } = {}) {
+//     if (curve !== 'secp256k1') {
+//         throw new Error(`Extended public keys are only supported for secp256k1 curve, got: ${curve}`);
+//     }
+
+//     if (typeof(mnemonic) === 'undefined') {
+//         const mnemonicBytes = await binding.readMnemonic(opts);
+//         mnemonic = Buffer.from(mnemonicBytes).toString('utf8');
+//     }
+
+//     const seed = mnemonicToSeedSync(mnemonic, password);
+//     // Define version bytes based on network
+//     // Testnet: tpub/tprv
+//     // Mainnet: xpub/xprv
+//     const versions = network === 'mainnet' 
+//         ? { public: 0x0488B21E, private: 0x0488ADE4 }  // xpub/xprv
+//         : { public: 0x043587CF, private: 0x04358394 }; // tpub/tprv
+
+//     const masterKey = HDKey.fromMasterSeed(seed, versions);
+//     const childKey = masterKey.derive(path);
+    
+//     return childKey.publicExtendedKey;
+// }
 
 exports.createMnemonic = async function({
     wordCount = 12,         // number of words in mnemonic: 12, 15, 18, 21, or 24
