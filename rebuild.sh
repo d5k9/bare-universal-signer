@@ -47,6 +47,7 @@ EOF
 build() {
     local platform=$1
     local arch=$2
+    # Use ${:-} defaults: set -u would fail on missing positional args
     local signer_platform=${3:-}
     local simulator=${4:-}
     local build_dir="${ROOT_DIR}/build/build-${platform}-${arch}${simulator:+-simulator}"
@@ -71,17 +72,35 @@ build() {
 rm -fr "${ROOT_DIR}/build" "${ROOT_DIR}/prebuilds" "${JNI_LIBS_DIR}" "${AAR_OUTPUT_DIR}"
 mkdir -p "${ROOT_DIR}/build" "${AAR_OUTPUT_DIR}"
 
+pids=()
+
 # 4. Android builds
 build android arm64 &
+pids+=($!)
 build android arm &
+pids+=($!)
 build android ia32 &
+pids+=($!)
 build android x64 &
+pids+=($!)
 
 # 5. iOS builds
 build ios arm64 iphoneos &
+pids+=($!)
 build ios arm64 iphonesimulator yes &
+pids+=($!)
 
-wait
+failed=0
+for pid in "${pids[@]}"; do
+    if ! wait "$pid"; then
+        failed=1
+    fi
+done
+
+if [ $failed -ne 0 ]; then
+    echo "One or more builds failed"
+    exit 1
+fi
 
 # 6. Map prebuilds -> android-lib/src/main/jniLibs/<ABI>/libbare-signer.so
 mkdir -p "${JNI_LIBS_DIR}"

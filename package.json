@@ -18,8 +18,8 @@
   "addon": true,
   "scripts": {
     "build:android": "./rebuild.sh",
-    "prepare": "npm run build:android",
-    "prepack": "npm run build:android",
+    "_prepare": "npm run build:android",
+    "_prepack": "npm run build:android",
     "test": "prettier . --check && bare test.js"
   },
   "repository": {
@@ -37,5 +37,8 @@
     "cmake-bare": "^1.6.5",
     "prettier": "^3.3.3",
     "prettier-config-standard": "^7.0.0"
+  },
+  "dependencies": {
+    "bare-crypto": "^1.13.0"
   }
 }
