@@ -174,3 +174,101 @@ exports.importMnemonic = function({
 
     return binding.storeMnemonic(mnemonic.buffer, mnemonic.byteOffset, mnemonic.byteLength, opts);
 }
+
+class Signer {
+    constructor({
+        autoLockMs = 30000,  // auto-lock timeout in ms (default 30s), set to 0 to disable
+        opts = {}            // keychain options reused for all calls
+                             // opts.service: keychain service name (default: "bare-signer-service")
+                             // opts.account: keychain account name (default: "mnemonic")
+                             // opts.title: biometric prompt title (iOS/macOS only)
+    } = {}) {
+        this._autoLockMs = autoLockMs;
+        this._opts = opts;
+        this._mnemonic = null;
+        this._autoLockTimer = null;
+    }
+
+    async _ensureUnlocked() {
+        if (!this._mnemonic) {
+            const mnemonicBytes = await binding.readMnemonic(this._opts);
+            this._mnemonic = Buffer.from(mnemonicBytes);
+        }
+        this._resetAutoLockTimer();
+    }
+
+    _resetAutoLockTimer() {
+        if (this._autoLockTimer) {
+            clearTimeout(this._autoLockTimer);
+            this._autoLockTimer = null;
+        }
+        if (this._autoLockMs > 0) {
+            this._autoLockTimer = setTimeout(() => this.lock(), this._autoLockMs);
+        }
+    }
+
+    lock() {
+        if (this._autoLockTimer) {
+            clearTimeout(this._autoLockTimer);
+            this._autoLockTimer = null;
+        }
+        if (this._mnemonic) {
+            this._mnemonic.fill(0);
+            this._mnemonic = null;
+        }
+    }
+
+    isUnlocked() {
+        return this._mnemonic !== null;
+    }
+
+    async readMnemonic() {
+        await this._ensureUnlocked();
+        return new Uint8Array(this._mnemonic);
+    }
+
+    async sign({
+        password = '',
+        path = "m/44'/60'/0'/0/0",
+        curve = 'secp256k1',
+        data
+    } = {}) {
+        await this._ensureUnlocked();
+
+        const seed = mnemonicToSeedSync(this._mnemonic.toString('utf8'), password);
+        if (curve === 'ed25519') {
+            const masterKey = HDKeyEd25519.fromMasterSeed(seed);
+            const childKey = masterKey.derive(path);
+            return ed25519.sign(data, childKey.privateKey);
+        } else if (curve === 'secp256k1') {
+            const masterKey = HDKey.fromMasterSeed(seed);
+            const childKey = masterKey.derive(path);
+            return secp256k1.sign(data, childKey.privateKey, { format: 'recovered' });
+        } else {
+            throw new Error(`Unsupported curve: ${curve}`);
+        }
+    }
+
+    async getPublicKey({
+        password = '',
+        path = "m/44'/60'/0'/0/0",
+        curve = 'secp256k1'
+    } = {}) {
+        await this._ensureUnlocked();
+
+        const seed = mnemonicToSeedSync(this._mnemonic.toString('utf8'), password);
+        if (curve === 'ed25519') {
+            const masterKey = HDKeyEd25519.fromMasterSeed(seed);
+            const childKey = masterKey.derive(path);
+            return new Uint8Array(childKey.publicKey);
+        } else if (curve === 'secp256k1') {
+            const masterKey = HDKey.fromMasterSeed(seed);
+            const childKey = masterKey.derive(path);
+            return new Uint8Array(childKey.publicKey);
+        } else {
+            throw new Error(`Unsupported curve: ${curve}`);
+        }
+    }
+}
+
+exports.Signer = Signer;

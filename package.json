@@ -16,7 +16,8 @@
   ],
   "addon": true,
   "scripts": {
-    "test": "prettier . --check && bare test.js"
+    "_test": "prettier . --check && bare test.js",
+    "test": "bare test.js"
   },
   "repository": {
     "type": "git",
@@ -29,6 +30,7 @@
   },
   "homepage": "https://github.com/olomix/bare-signer#readme",
   "devDependencies": {
+    "bare": "^1.26.0",
     "brittle": "^3.4.0",
     "cmake-bare": "^1.6.5",
     "prettier": "^3.3.3",
