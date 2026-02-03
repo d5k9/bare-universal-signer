@@ -1,6 +1,178 @@
-# bare-siner
+# bare-signer
 
-Template repository for creating Bare native addons. For information on how to use the template, see [Creating a repository from a template](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+A Bare native addon for secure mnemonic storage and cryptographic signing using HD wallets (BIP-32/BIP-39).
+
+## Features
+
+- Secure mnemonic storage using platform keychain (iOS/macOS) with biometric protection
+- HD key derivation (BIP-32/BIP-39/SLIP-10)
+- Signing with secp256k1 and ed25519 curves
+- `Signer` class for caching unlocked mnemonics with auto-lock
+
+## Installation
+
+```console
+npm install bare-signer
+```
+
+## API
+
+### Standalone Functions
+
+These functions read from the keychain on each call, requiring biometric authentication every time.
+
+#### `createMnemonic(options)`
+
+Creates a new BIP-39 mnemonic and optionally stores it in the system keychain.
+
+```js
+const signer = require('bare-signer')
+
+// Create and store a 12-word mnemonic
+await signer.createMnemonic()
+
+// Create a 24-word mnemonic and return it
+const mnemonic = await signer.createMnemonic({
+  wordCount: 24,
+  returnMnemonic: true
+})
+```
+
+**Options:**
+- `wordCount` - Number of words: 12, 15, 18, 21, or 24 (default: 12)
+- `returnMnemonic` - Return the mnemonic as a `Uint8Array` (default: false)
+- `storeMnemonic` - Store in system keychain (default: true)
+- `opts.service` - Keychain service name (default: "bare-signer-service")
+- `opts.account` - Keychain account name (default: "mnemonic")
+- `opts.access_control` - Biometric requirement (iOS/macOS):
+  - `"UserPresence"` - Device passcode or biometrics (default)
+  - `"BiometryAny"` - Any enrolled biometric
+  - `"BiometryCurrentSet"` - Current enrolled biometrics only
+
+#### `importMnemonic(options)`
+
+Imports an existing mnemonic into the system keychain.
+
+```js
+const mnemonic = Buffer.from('abandon abandon abandon ...', 'utf8')
+await signer.importMnemonic({ mnemonic })
+```
+
+**Options:**
+- `mnemonic` - `Uint8Array` containing the mnemonic (required)
+- `validate` - Validate mnemonic before storing (default: true)
+- `opts` - Keychain options (same as `createMnemonic`)
+
+#### `readMnemonic(options)`
+
+Reads the mnemonic from the system keychain.
+
+```js
+const mnemonic = await signer.readMnemonic({
+  opts: { title: 'Authenticate to read wallet' }
+})
+```
+
+**Options:**
+- `opts.service` - Keychain service name
+- `opts.account` - Keychain account name
+- `opts.title` - Biometric prompt title (iOS/macOS)
+
+**Returns:** `Uint8Array`
+
+#### `deleteMnemonic(options)`
+
+Deletes the mnemonic from the system keychain.
+
+```js
+await signer.deleteMnemonic()
+```
+
+#### `sign(options)`
+
+Signs data using a derived key.
+
+```js
+const signature = await signer.sign({
+  data: messageHash,
+  path: "m/44'/60'/0'/0/0",
+  curve: 'secp256k1'
+})
+```
+
+**Options:**
+- `mnemonic` - Use this mnemonic instead of reading from keychain
+- `password` - BIP-39 passphrase (default: '')
+- `path` - Derivation path (default: "m/44'/60'/0'/0/0")
+- `curve` - `"secp256k1"` or `"ed25519"` (default: "secp256k1")
+- `data` - Data to sign
+- `opts` - Keychain options for reading mnemonic
+
+#### `getPublicKey(options)`
+
+Gets the public key for a derived key.
+
+```js
+const pubkey = await signer.getPublicKey({
+  path: "m/44'/60'/0'/0/0",
+  curve: 'secp256k1'
+})
+```
+
+**Options:** Same as `sign()` except `data`.
+
+**Returns:** `Uint8Array`
+
+### Signer Class
+
+The `Signer` class caches the unlocked mnemonic in memory, allowing multiple signing operations with a single biometric authentication. The mnemonic is automatically locked after a timeout.
+
+```js
+const { Signer } = require('bare-signer')
+
+const signer = new Signer({ autoLockMs: 30000 })
+
+// First call triggers biometric auth, subsequent calls use cached mnemonic
+const sig1 = await signer.sign({ data: hash1 })
+const sig2 = await signer.sign({ data: hash2 })
+
+// Manually lock when done
+signer.lock()
+```
+
+#### `new Signer(options)`
+
+**Options:**
+- `autoLockMs` - Auto-lock timeout in milliseconds (default: 30000). Set to `0` to disable auto-lock.
+- `opts` - Keychain options reused for all operations
+
+#### `signer.sign(options)`
+
+Signs data using the cached mnemonic.
+
+**Options:**
+- `password` - BIP-39 passphrase (default: '')
+- `path` - Derivation path (default: "m/44'/60'/0'/0/0")
+- `curve` - `"secp256k1"` or `"ed25519"` (default: "secp256k1")
+- `data` - Data to sign
+
+#### `signer.getPublicKey(options)`
+
+Gets the public key using the cached mnemonic.
+
+**Options:** Same as `sign()` except `data`.
+
+#### `signer.readMnemonic()`
+
+Returns the cached mnemonic as a `Uint8Array`.
+
+#### `signer.lock()`
+
+Clears the cached mnemonic from memory (zeroes the buffer).
+
+#### `signer.isUnlocked()`
+
+Returns `true` if the mnemonic is currently cached.
 
 ## Building
 

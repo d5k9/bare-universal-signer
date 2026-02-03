@@ -22,6 +22,7 @@ mk_error(js_env_t *env, const char *code_str, const char *msg_str);
 #ifdef __ANDROID__
 #include <jni.h>
 #include <dlfcn.h>
+#include <android/log.h>
 
 JavaVM *javaVM = NULL;
 
