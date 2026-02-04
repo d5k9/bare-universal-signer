@@ -1,10 +1,10 @@
-const test = require('brittle')
-const signer = require('.')
+import test from 'brittle'
+import { createMnemonic, sign, getPublicKey, importMnemonic, Signer } from './src/index.js'
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
 test('createMnemonic - creates 12 word mnemonic', async (t) => {
-    const mnemonic = await signer.createMnemonic({
+  const mnemonic = await createMnemonic({
         wordCount: 12,
         returnMnemonic: true,
         storeMnemonic: false
@@ -14,7 +14,7 @@ test('createMnemonic - creates 12 word mnemonic', async (t) => {
 })
 
 test('createMnemonic - creates 24 word mnemonic', async (t) => {
-    const mnemonic = await signer.createMnemonic({
+  const mnemonic = await createMnemonic({
         wordCount: 24,
         returnMnemonic: true,
         storeMnemonic: false
@@ -25,7 +25,7 @@ test('createMnemonic - creates 24 word mnemonic', async (t) => {
 
 test('sign with secp256k1', async (t) => {
     const data = Buffer.from('test message to sign')
-    const sig = await signer.sign({
+  const sig = await sign({
         mnemonic: TEST_MNEMONIC,
         path: "m/44'/60'/0'/0/0",
         curve: 'secp256k1',
@@ -36,7 +36,7 @@ test('sign with secp256k1', async (t) => {
 })
 
 test('getPublicKey with secp256k1', async (t) => {
-    const pubKey = await signer.getPublicKey({
+  const pubKey = await getPublicKey({
         mnemonic: TEST_MNEMONIC,
         path: "m/44'/60'/0'/0/0",
         curve: 'secp256k1'
@@ -46,7 +46,7 @@ test('getPublicKey with secp256k1', async (t) => {
 
 test('sign with ed25519', async (t) => {
     const data = Buffer.from('test message to sign')
-    const sig = await signer.sign({
+  const sig = await sign({
         mnemonic: TEST_MNEMONIC,
         path: "m/44'/60'/0'/0'/0'",
         curve: 'ed25519',
@@ -56,7 +56,7 @@ test('sign with ed25519', async (t) => {
 })
 
 test('getPublicKey with ed25519', async (t) => {
-    const pubKey = await signer.getPublicKey({
+  const pubKey = await getPublicKey({
         mnemonic: TEST_MNEMONIC,
         path: "m/44'/60'/0'/0'/0'",
         curve: 'ed25519'
@@ -65,12 +65,12 @@ test('getPublicKey with ed25519', async (t) => {
 })
 
 test('different paths produce different keys', async (t) => {
-    const pubKey1 = await signer.getPublicKey({
+  const pubKey1 = await getPublicKey({
         mnemonic: TEST_MNEMONIC,
         path: "m/44'/60'/0'/0/0",
         curve: 'secp256k1'
     })
-    const pubKey2 = await signer.getPublicKey({
+  const pubKey2 = await getPublicKey({
         mnemonic: TEST_MNEMONIC,
         path: "m/44'/60'/0'/0/1",
         curve: 'secp256k1'
@@ -79,13 +79,13 @@ test('different paths produce different keys', async (t) => {
 })
 
 test('password changes derived keys', async (t) => {
-    const pubKey1 = await signer.getPublicKey({
+  const pubKey1 = await getPublicKey({
         mnemonic: TEST_MNEMONIC,
         password: '',
         path: "m/44'/60'/0'/0/0",
         curve: 'secp256k1'
     })
-    const pubKey2 = await signer.getPublicKey({
+  const pubKey2 = await getPublicKey({
         mnemonic: TEST_MNEMONIC,
         password: 'secret',
         path: "m/44'/60'/0'/0/0",
@@ -96,28 +96,28 @@ test('password changes derived keys', async (t) => {
 
 test('importMnemonic - rejects non-Uint8Array', async (t) => {
     await t.exception(async () => {
-        await signer.importMnemonic({ mnemonic: 'string mnemonic' })
+      await importMnemonic({ mnemonic: 'string mnemonic' })
     }, /must be a Uint8Array/)
 
     await t.exception(async () => {
-        await signer.importMnemonic({ mnemonic: null })
+      await importMnemonic({ mnemonic: null })
     }, /must be a Uint8Array/)
 })
 
 test('importMnemonic - rejects invalid mnemonic when validate=true', async (t) => {
     const invalidMnemonic = Buffer.from('invalid mnemonic words here', 'utf8')
     await t.exception(async () => {
-        await signer.importMnemonic({ mnemonic: invalidMnemonic, validate: true })
+      await importMnemonic({ mnemonic: invalidMnemonic, validate: true })
     }, /invalid mnemonic/)
 })
 
 test('Signer - isUnlocked returns false initially', (t) => {
-    const s = new signer.Signer()
+  const s = new Signer()
     t.is(s.isUnlocked(), false)
 })
 
 test('Signer - lock clears state', (t) => {
-    const s = new signer.Signer()
+  const s = new Signer()
     s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
     t.is(s.isUnlocked(), true)
 
@@ -127,7 +127,7 @@ test('Signer - lock clears state', (t) => {
 })
 
 test('Signer - lock zeroes buffer before clearing', (t) => {
-    const s = new signer.Signer()
+  const s = new Signer()
     const original = Buffer.from(TEST_MNEMONIC, 'utf8')
     s._mnemonic = original
 
@@ -138,7 +138,7 @@ test('Signer - lock zeroes buffer before clearing', (t) => {
 })
 
 test('Signer - auto-lock timer clears mnemonic', async (t) => {
-    const s = new signer.Signer({ autoLockMs: 50 })
+  const s = new Signer({ autoLockMs: 50 })
     s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
     s._resetAutoLockTimer()
 
@@ -150,7 +150,7 @@ test('Signer - auto-lock timer clears mnemonic', async (t) => {
 })
 
 test('Signer - manual lock cancels auto-lock timer', (t) => {
-    const s = new signer.Signer({ autoLockMs: 1000 })
+  const s = new Signer({ autoLockMs: 1000 })
     s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
     s._resetAutoLockTimer()
 
@@ -162,7 +162,7 @@ test('Signer - manual lock cancels auto-lock timer', (t) => {
 })
 
 test('Signer - autoLockMs 0 disables auto-lock', (t) => {
-    const s = new signer.Signer({ autoLockMs: 0 })
+  const s = new Signer({ autoLockMs: 0 })
     s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
     s._resetAutoLockTimer()
 
