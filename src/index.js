@@ -57,7 +57,9 @@ export async function sign ({
   } else if (curve === 'secp256k1') {
     const masterKey = HDKey.fromMasterSeed(seed)
     const childKey = masterKey.derive(path)
-    const signature = secp256k1.sign(data, childKey.privateKey, { format: 'recovered' })
+    // prehash: false is CRITICAL - we receive already-hashed data (keccak256 for ETH, sha256 for BTC)
+    // Without this, @noble/curves will sha256 hash it again, producing wrong signatures
+    const signature = secp256k1.sign(data, childKey.privateKey, { format: 'recovered', prehash: false })
     return signature
   } else {
     throw new Error(`Unsupported curve: ${curve}`)
@@ -267,7 +269,8 @@ export class Signer {
     } else if (curve === 'secp256k1') {
       const masterKey = HDKey.fromMasterSeed(seed)
       const childKey = masterKey.derive(path)
-      return secp256k1.sign(data, childKey.privateKey, { format: 'recovered' })
+      // prehash: false - data is already hashed (keccak256 for ETH, sha256 for BTC)
+      return secp256k1.sign(data, childKey.privateKey, { format: 'recovered', prehash: false })
     } else {
       throw new Error(`Unsupported curve: ${curve}`)
     }
