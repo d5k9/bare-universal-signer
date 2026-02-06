@@ -2,15 +2,24 @@
   "private": true,
   "name": "bare-signer",
   "version": "1.0.0",
-  "description": "Bare signer",
+  "description": "Bare signer with native keychain/keystore support",
+  "type": "module",
+  "main": "src/index.js",
+  "types": "./types",
   "exports": {
-    "./package": "./package.json",
-    ".": "./index.js"
+    ".": {
+      "types": "./types/src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./package": {
+      "default": "./package.json"
+    }
   },
   "files": [
-    "index.js",
+    "src/",
+    "types/",
     "binding.c",
-    "binding.js",
+    "binding.h",
     "CMakeLists.txt",
     "prebuilds",
     "libs/android/bare-signer-android.aar"
@@ -18,9 +27,10 @@
   "addon": true,
   "scripts": {
     "build:android": "./rebuild.sh",
-    "_prepare": "npm run build:android",
-    "_prepack": "npm run build:android",
-    "test": "prettier . --check && bare test.js"
+    "build:types": "tsc",
+    "lint": "standard",
+    "lint:fix": "standard --fix",
+    "test": "bare test.js"
   },
   "repository": {
     "type": "git",
@@ -33,12 +43,23 @@
   },
   "homepage": "https://github.com/olomix/bare-signer#readme",
   "devDependencies": {
+    "bare": "^1.26.0",
     "brittle": "^3.4.0",
     "cmake-bare": "^1.6.5",
-    "prettier": "^3.3.3",
-    "prettier-config-standard": "^7.0.0"
+    "standard": "17.1.2",
+    "typescript": "5.8.3"
   },
   "dependencies": {
-    "bare-crypto": "^1.13.0"
+    "@noble/curves": "^2.0.1",
+    "@scure/bip32": "^2.0.0",
+    "@scure/bip39": "^2.0.1",
+    "bare-crypto": "^1.13.0",
+    "bare-encoding": "^1.0.0",
+    "micro-key-producer": "^0.8.2"
+  },
+  "standard": {
+    "ignore": [
+      "test.js"
+    ]
   }
 }
