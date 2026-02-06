@@ -2,14 +2,14 @@
 
 Lightweight native signer packaged as an Android `.aar`, distributed via `npm`.
 
-## Install
+## Build
 
 ```bash
 npm install
+./build-android-lib.sh
 ```
 
-If you use this repo directly via `file:` or `git:`, `npm install` will run `./rebuild.sh`
-and generate:
+This generates:
 
 ```text
 node_modules/bare-signer/libs/android/bare-signer-android.aar
