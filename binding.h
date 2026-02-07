@@ -41,4 +41,50 @@ delete_mnemonic_from_apple_keychain(
 
 #endif
 
+#ifdef __ANDROID__
+
+#include <stdbool.h>
+
+int
+store_mnemonic_in_android_keystore(
+  const char *mnemonic,
+  bool require_biometric,
+  bool allow_device_credential,
+  const char *title,
+  const char *subtitle,
+  const char *description,
+  const char *cancel,
+  char *out_error,
+  size_t *error_size
+);
+
+int
+get_mnemonic_from_android_keystore(
+  char *out_mnemonic,
+  size_t *mnemonic_size,
+  bool require_biometric,
+  bool allow_device_credential,
+  const char *title,
+  const char *subtitle,
+  const char *description,
+  const char *cancel,
+  char *out_error,
+  size_t *error_size
+);
+
+int
+delete_mnemonic_from_android_keystore(
+  bool require_biometric,
+  bool allow_device_credential,
+  const char *title,
+  const char *subtitle,
+  const char *description,
+  const char *cancel,
+  bool preserve_key,
+  char *out_error,
+  size_t *error_size
+);
+
+#endif
+
 #endif // BINDING_H

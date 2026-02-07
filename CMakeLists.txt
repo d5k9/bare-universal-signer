@@ -10,6 +10,7 @@ target_sources(
   ${bare_signer}
   PRIVATE
     binding.c
+    binding_android.c
     binding_darwin.c
     shared.c
 )
