@@ -3,3 +3,8 @@ prebuilds/
 node_modules/
 .vscode/
 .DS_Store
+android-lib/.cxx/
+android-lib/.gradle/
+libs/android/bare-signer-android.aar
+compile_commands.json
+.cache

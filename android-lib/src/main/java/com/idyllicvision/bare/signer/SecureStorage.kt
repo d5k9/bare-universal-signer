@@ -1,0 +1,169 @@
+package com.idyllicvision.bare.signer
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.util.Log
+import androidx.core.content.edit
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class SecureStorage(private val context: Context) {
+
+    companion object {
+        private const val KEY_ALIAS = "secure_text_key"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_TAG_LENGTH = 128
+        private const val PREFS_NAME = "secure_prefs"
+        private const val ENCRYPTED_DATA_KEY = "encrypted_text"
+        private const val IV_KEY = "encryption_iv"
+    }
+
+    private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
+        load(null)
+    }
+
+    private fun createKeyIfNotExists() {
+        if (!keyStore.containsAlias(KEY_ALIAS)) {
+            val keyGenerator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES,
+                ANDROID_KEYSTORE
+            )
+
+            val keyGenParameterSpec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setUserAuthenticationRequired(true)
+                .setUserAuthenticationParameters(
+                    0,
+                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
+                )
+                .build()
+
+            keyGenerator.init(keyGenParameterSpec)
+            keyGenerator.generateKey()
+        }
+    }
+
+    fun getEncryptCipher(): Cipher {
+        createKeyIfNotExists()
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        val secretKey = keyStore.getKey(KEY_ALIAS, null) as SecretKey
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        return cipher
+    }
+
+    fun getDecryptCipher(): Cipher {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val ivString = prefs.getString(IV_KEY, null)
+            ?: throw IllegalStateException("No IV found")
+
+        val iv = Base64.decode(ivString, Base64.DEFAULT)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        val secretKey = keyStore.getKey(KEY_ALIAS, null) as SecretKey
+        val spec = GCMParameterSpec(GCM_TAG_LENGTH, iv)
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, spec)
+        return cipher
+    }
+
+    fun saveEncryptedText(cipher: Cipher, text: String) {
+        val encrypted = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
+        val iv = cipher.iv
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            putString(ENCRYPTED_DATA_KEY, Base64.encodeToString(encrypted, Base64.DEFAULT))
+            putString(IV_KEY, Base64.encodeToString(iv, Base64.DEFAULT))
+            apply()
+        }
+    }
+
+    fun decryptText(cipher: Cipher): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val encryptedString = prefs.getString(ENCRYPTED_DATA_KEY, null)
+            ?: throw IllegalStateException("No encrypted data found")
+
+        val encrypted = Base64.decode(encryptedString, Base64.DEFAULT)
+        val decrypted = cipher.doFinal(encrypted)
+        return String(decrypted, Charsets.UTF_8)
+    }
+
+    fun hasStoredData(): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.contains(ENCRYPTED_DATA_KEY)
+    }
+
+    @Throws(Exception::class)
+    fun clearEncryptedText(preserveKey: Boolean = true) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        if (!prefs.contains(ENCRYPTED_DATA_KEY) && !prefs.contains(IV_KEY)) {
+            Log.d("SecureStorage", "No encrypted data found. Treat as success.")
+            return
+        }
+
+        val ok = prefs.edit()
+            .remove(ENCRYPTED_DATA_KEY)
+            .remove(IV_KEY)
+            .commit()
+
+        if (!ok) {
+            throw IllegalStateException("Failed to clear encrypted data from SharedPreferences")
+        } else {
+            Log.d("SecureStorage", "Encrypted data and IV removed from SharedPreferences")
+        }
+
+        if (!preserveKey) {
+            try {
+                if (keyStore.containsAlias(KEY_ALIAS)) {
+                    keyStore.deleteEntry(KEY_ALIAS)
+                    Log.d("SecureStorage", "Keystore alias '$KEY_ALIAS' deleted")
+                } else {
+                    Log.d(
+                        "SecureStorage",
+                        "Keystore alias '$KEY_ALIAS' not found (nothing to delete)"
+                    )
+                }
+            } catch (e: Exception) {
+                throw IllegalStateException(
+                    "Failed to delete keystore key '$KEY_ALIAS': ${e.message}",
+                    e
+                )
+            }
+        }
+    }
+
+    fun deleteKeyIfExists(): Boolean {
+        return try {
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS)
+                Log.d("SecureStorage", "Keystore alias '$KEY_ALIAS' deleted")
+                true
+            } else {
+                Log.d("SecureStorage", "Keystore alias '$KEY_ALIAS' not found")
+                false
+            }
+        } catch (e: Exception) {
+            Log.e("SecureStorage", "deleteKeyIfExists failed", e)
+            false
+        }
+    }
+
+    @Throws(Exception::class)
+    fun clearAllSecureState() {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit { remove(ENCRYPTED_DATA_KEY).remove(IV_KEY) }
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS)
+        }
+        Log.d("SecureStorage", "All secure state cleared (data + key)")
+    }
+}

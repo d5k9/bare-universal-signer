@@ -10,7 +10,12 @@ typedef struct {
   char *service; // Darwin only
   char *account; // Darwin only
   char *access_control; // valid values: UserPresence(default, Darwin), BiometryAny (Darwin), BiometryCurrentSet (Darwin)
-  char *title; // Darwin only: biometric prompt title (kSecUseOperationPrompt)
+  bool require_biometric;       // Android
+  bool allow_device_credential; // Android
+  char *title;                  // Android & Darwin biometric prompt title (kSecUseOperationPrompt)
+  char *subtitle;               // Android
+  char *description;            // Android
+  char *cancel;                 // Android
 } bare_signer_biometric_opts_t;
 
 int
@@ -18,42 +23,6 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 
 static js_value_t*
 mk_error(js_env_t *env, const char *code_str, const char *msg_str);
-
-#ifdef __ANDROID__
-#include <jni.h>
-#include <dlfcn.h>
-#include <android/log.h>
-
-JavaVM *javaVM = NULL;
-
-static void
-ensure_javavm_initialized(void) {
-  if (javaVM != NULL) {
-    return;
-  }
-
-  // Dynamically load the get_global_jvm function from libapp2.so
-  void* handle = dlopen("libapp2.so", RTLD_LAZY);
-  if (handle == NULL) {
-    fprintf(stderr, "[bare] Failed to dlopen libapp2.so: %s\n", dlerror());
-    return;
-  }
-
-  typedef JavaVM* (*get_jvm_func)(void);
-  get_jvm_func get_jvm = (get_jvm_func)dlsym(handle, "get_global_jvm");
-
-  if (get_jvm == NULL) {
-    fprintf(stderr, "[bare] Failed to find get_global_jvm: %s\n", dlerror());
-    dlclose(handle);
-    return;
-  }
-
-  javaVM = get_jvm();
-  printf("[bare] JavaVM initialized: %p\n", javaVM);
-
-  // Don't dlclose - keep the handle open while we use the JavaVM
-}
-#endif
 
 enum { bare_signer_MNEMONIC_LEN = 256 };
 enum { bare_signer_MAX_ERROR_LEN = 4096 };
@@ -65,6 +34,9 @@ bare_signer_biometric_opts_free(bare_signer_biometric_opts_t* opts) {
   if (opts->account != NULL) free(opts->account);
   if (opts->access_control != NULL) free(opts->access_control);
   if (opts->title != NULL) free(opts->title);
+  if (opts->subtitle != NULL) free(opts->subtitle);
+  if (opts->description != NULL) free(opts->description);
+  if (opts->cancel != NULL) free(opts->cancel);
   free(opts);
 }
 
@@ -180,6 +152,48 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
     }
   }
 
+  e = js_has_named_property(env, opts_js, "requireBiometric", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *rb_js;
+    e = js_get_named_property(env, opts_js, "requireBiometric", &rb_js);
+    assert(e == 0);
+    bool is_bool = false;
+    e = js_is_boolean(env, rb_js, &is_bool);
+    assert(e == 0);
+    if (!is_bool) {
+      if (error && error->message && error->message_len) {
+        strlcpy(error->message, "requireBiometric must be a boolean", error->message_len);
+      }
+      goto cleanup;
+    }
+    bool rb = false;
+    e = js_get_value_bool(env, rb_js, &rb);
+    assert(e == 0);
+    opts->require_biometric = rb;
+  }
+
+  e = js_has_named_property(env, opts_js, "allowDeviceCredential", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *adc_js;
+    e = js_get_named_property(env, opts_js, "allowDeviceCredential", &adc_js);
+    assert(e == 0);
+    bool is_bool = false;
+    e = js_is_boolean(env, adc_js, &is_bool);
+    assert(e == 0);
+    if (!is_bool) {
+      if (error && error->message && error->message_len) {
+        strlcpy(error->message, "allowDeviceCredential must be a boolean", error->message_len);
+      }
+      goto cleanup;
+    }
+    bool adc = false;
+    e = js_get_value_bool(env, adc_js, &adc);
+    assert(e == 0);
+    opts->allow_device_credential = adc;
+  }
+
   e = js_has_named_property(env, opts_js, "title", &ok);
   assert(e == 0);
   if (ok) {
@@ -187,6 +201,39 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
     e = js_get_named_property(env, opts_js, "title", &title_js);
     assert(e == 0);
     if (bare_signer_js_unpack_str(env, title_js, &opts->title, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "subtitle", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *subtitle_js;
+    e = js_get_named_property(env, opts_js, "subtitle", &subtitle_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, subtitle_js, &opts->subtitle, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "description", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *desc_js;
+    e = js_get_named_property(env, opts_js, "description", &desc_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, desc_js, &opts->description, error) != 0) {
+      goto cleanup;
+    }
+  }
+
+  e = js_has_named_property(env, opts_js, "cancel", &ok);
+  assert(e == 0);
+  if (ok) {
+    js_value_t *cancel_js;
+    e = js_get_named_property(env, opts_js, "cancel", &cancel_js);
+    assert(e == 0);
+    if (bare_signer_js_unpack_str(env, cancel_js, &opts->cancel, error) != 0) {
       goto cleanup;
     }
   }
@@ -219,242 +266,19 @@ mk_error(js_env_t *env, const char *code_str, const char *msg_str) {
     return result;
 }
 
-#if defined(__ANDROID__)
-
-// Helper to find application class using the app's ClassLoader
-static jclass
-find_app_class(JNIEnv *env, const char *class_name) {
-  // Get the current thread's context class loader via ActivityThread
-  jclass activityThreadClass = (*env)->FindClass(env, "android/app/ActivityThread");
-  if (!activityThreadClass) {
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    return NULL;
-  }
-
-  jmethodID currentActivityThreadMethod = (*env)->GetStaticMethodID(
-    env, activityThreadClass, "currentActivityThread", "()Landroid/app/ActivityThread;");
-  if (!currentActivityThreadMethod) {
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    return NULL;
-  }
-
-  jobject activityThread = (*env)->CallStaticObjectMethod(env, activityThreadClass, currentActivityThreadMethod);
-  if (!activityThread) {
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    return NULL;
-  }
-
-  jmethodID getApplicationMethod = (*env)->GetMethodID(
-    env, activityThreadClass, "getApplication", "()Landroid/app/Application;");
-  if (!getApplicationMethod) {
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    return NULL;
-  }
-
-  jobject application = (*env)->CallObjectMethod(env, activityThread, getApplicationMethod);
-  if (!application) {
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    return NULL;
-  }
-
-  jclass contextClass = (*env)->FindClass(env, "android/content/Context");
-  jmethodID getClassLoaderMethod = (*env)->GetMethodID(
-    env, contextClass, "getClassLoader", "()Ljava/lang/ClassLoader;");
-
-  jobject classLoader = (*env)->CallObjectMethod(env, application, getClassLoaderMethod);
-  if (!classLoader) {
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    return NULL;
-  }
-
-  jclass classLoaderClass = (*env)->FindClass(env, "java/lang/ClassLoader");
-  jmethodID loadClassMethod = (*env)->GetMethodID(
-    env, classLoaderClass, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
-
-  jstring classNameStr = (*env)->NewStringUTF(env, class_name);
-  jclass targetClass = (jclass)(*env)->CallObjectMethod(env, classLoader, loadClassMethod, classNameStr);
-
-  (*env)->DeleteLocalRef(env, classNameStr);
-
-  if ((*env)->ExceptionCheck(env)) {
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    return NULL;
-  }
-
-  return targetClass;
-}
-
-void
-store_mnemonic_in_android_keystore(const char *mnemonic) {
-  ensure_javavm_initialized();
-  assert(javaVM != NULL);
-  JNIEnv *env = NULL;
-  jint result = (*javaVM)->AttachCurrentThread(javaVM, &env, NULL);
-  assert(result == JNI_OK && env != NULL);
-
-// new
-  jclass helperClass = find_app_class(env, "com.example.app2.SecureDataHelper");
-  if (!helperClass) {
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find SecureDataHelper class");
-    goto done;
-  }
-
-  __android_log_print(ANDROID_LOG_INFO, "bare", "Successfully found SecureDataHelper class");
-
-  jmethodID saveMethod = (*env)->GetStaticMethodID(
-    env, helperClass, "saveEncryptedTextNative", "(Ljava/lang/String;J)V");
-
-  if (!saveMethod) {
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find saveEncryptedTextNative method");
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    goto done;
-  }
-
-  jstring mnemonicStr = (*env)->NewStringUTF(env, mnemonic);
-  if (!mnemonicStr) {
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to create Java string");
-    goto done;
-  }
-
-  __android_log_print(ANDROID_LOG_INFO, "bare", "Calling saveEncryptedTextNative with mnemonic");
-
-    // timeout 60 sec
-    (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, mnemonicStr, 60L);
-
-  if ((*env)->ExceptionCheck(env)) {
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Exception calling saveEncryptedTextNative");
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-  } else {
-    __android_log_print(ANDROID_LOG_INFO, "bare", "saveEncryptedTextNative called successfully");
-  }
-
-  (*env)->DeleteLocalRef(env, mnemonicStr);
-
-done:
-  (*javaVM)->DetachCurrentThread(javaVM);
-}
-
-// Returns 0 on success, -1 on error
-// On input: *mnemonic_size and *error_size contain buffer sizes
-// On output: *mnemonic_size and *error_size contain actual bytes written (including null terminator)
-int
-get_mnemonic_from_android_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size) {
-  ensure_javavm_initialized();
-  if (javaVM == NULL) {
-    if (out_error && error_size) {
-      safe_copy_string("JavaVM not initialized", out_error, error_size);
-    }
-    return -1;
-  }
-
-  JNIEnv *env = NULL;
-  jint result = (*javaVM)->AttachCurrentThread(javaVM, &env, NULL);
-  if (result != JNI_OK || env == NULL) {
-    if (out_error && error_size) {
-      safe_copy_string("Failed to attach thread", out_error, error_size);
-    }
-    return -1;
-  }
-
-  int ret = -1;
-
-  jclass helperClass = find_app_class(env, "com.example.app2.SecureDataHelper");
-  if (!helperClass) {
-    if (out_error && error_size) {
-      safe_copy_string("Failed to find SecureDataHelper class", out_error, error_size);
-    }
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find SecureDataHelper class");
-    goto done;
-  }
-
-  jmethodID getMethod = (*env)->GetStaticMethodID(
-    env, helperClass, "getDecryptedTextNative", "(J)Ljava/lang/String;");
-
-  if (!getMethod) {
-    if (out_error && error_size) {
-      safe_copy_string("Failed to find getDecryptedTextNative method", out_error, error_size);
-    }
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Failed to find getDecryptedTextNative method");
-    (*env)->ExceptionDescribe(env);
-    (*env)->ExceptionClear(env);
-    goto done;
-  }
-
-  __android_log_print(ANDROID_LOG_INFO, "bare", "Calling getDecryptedTextNative with 60s timeout");
-  jstring mnemonicStr = (jstring)(*env)->CallStaticObjectMethod(env, helperClass, getMethod, 60L);
-
-  // Check for exceptions
-  if ((*env)->ExceptionCheck(env)) {
-    jthrowable exception = (*env)->ExceptionOccurred(env);
-    (*env)->ExceptionClear(env);
-
-    // Get exception message
-    jclass throwableClass = (*env)->FindClass(env, "java/lang/Throwable");
-    jmethodID getMessageMethod = (*env)->GetMethodID(env, throwableClass, "getMessage", "()Ljava/lang/String;");
-    jstring messageStr = (jstring)(*env)->CallObjectMethod(env, exception, getMessageMethod);
-
-    if (messageStr) {
-      const char* message = (*env)->GetStringUTFChars(env, messageStr, NULL);
-      if (out_error && error_size) {
-        safe_copy_string(message, out_error, error_size);
-      }
-      __android_log_print(ANDROID_LOG_ERROR, "bare", "Exception: %s", message);
-      (*env)->ReleaseStringUTFChars(env, messageStr, message);
-      (*env)->DeleteLocalRef(env, messageStr);
-    } else {
-      if (out_error && error_size) {
-        safe_copy_string("Unknown exception occurred", out_error, error_size);
-      }
-      __android_log_print(ANDROID_LOG_ERROR, "bare", "Unknown exception occurred");
-    }
-
-    (*env)->DeleteLocalRef(env, exception);
-    (*env)->DeleteLocalRef(env, throwableClass);
-    goto done;
-  }
-
-  // Success - extract the string
-  if (mnemonicStr) {
-    const char* mnemonic = (*env)->GetStringUTFChars(env, mnemonicStr, NULL);
-    if (out_mnemonic && mnemonic_size) {
-      if (safe_copy_string(mnemonic, out_mnemonic, mnemonic_size) == 0) {
-        __android_log_print(ANDROID_LOG_INFO, "bare", "Successfully retrieved mnemonic (%zu bytes)", *mnemonic_size);
-        ret = 0;
-      } else {
-        if (out_error && error_size) {
-          safe_copy_string("Mnemonic buffer too small", out_error, error_size);
-        }
-        __android_log_print(ANDROID_LOG_ERROR, "bare", "Mnemonic buffer too small");
-      }
-    }
-    (*env)->ReleaseStringUTFChars(env, mnemonicStr, mnemonic);
-    (*env)->DeleteLocalRef(env, mnemonicStr);
-  } else {
-    if (out_error && error_size) {
-      safe_copy_string("Returned string is null", out_error, error_size);
-    }
-    __android_log_print(ANDROID_LOG_ERROR, "bare", "Returned string is null");
-  }
-
-done:
-  (*javaVM)->DetachCurrentThread(javaVM);
-  return ret;
-}
-#endif
-
 int
 get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
-  return get_mnemonic_from_android_keystore(out_mnemonic, mnemonic_size, out_error, error_size);
+  bool require_bio = opts && opts->require_biometric;
+  bool allow_cred = opts && opts->allow_device_credential;
+  const char *title = opts ? opts->title : NULL;
+  const char *subtitle = opts ? opts->subtitle : NULL;
+  const char *description = opts ? opts->description : NULL;
+  const char *cancel = opts ? opts->cancel : NULL;
+
+  return get_mnemonic_from_android_keystore(
+    out_mnemonic, mnemonic_size, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+  );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->account) ? opts->account : NULL;
@@ -475,8 +299,16 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
 int
 store_mnemonic_in_keystore(const char *mnemonic, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
-  store_mnemonic_in_android_keystore(mnemonic);
-  return 0;
+  bool require_bio = opts && opts->require_biometric;
+  bool allow_cred = opts && opts->allow_device_credential;
+  const char *title = opts ? opts->title : NULL;
+  const char *subtitle = opts ? opts->subtitle : NULL;
+  const char *description = opts ? opts->description : NULL;
+  const char *cancel = opts ? opts->cancel : NULL;
+
+  return store_mnemonic_in_android_keystore(
+    mnemonic, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+  );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->account) ? opts->account : NULL;
@@ -496,13 +328,18 @@ store_mnemonic_in_keystore(const char *mnemonic, char *out_error, size_t *error_
 int
 delete_mnemonic_from_keystore(char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
-  if (out_error != NULL && error_size != NULL) {
-    const char *msg = "deleting mnemonic from the keystore is not implemented on Android yet";
-    safe_copy_string(msg, out_error, error_size);
-  } else if (error_size != NULL) {
-    *error_size = 0;
-  }
-  return -1;
+  bool require_bio = opts && opts->require_biometric;
+  bool allow_cred = opts && opts->allow_device_credential;
+  const char *title = opts ? opts->title : NULL;
+  const char *subtitle = opts ? opts->subtitle : NULL;
+  const char *description = opts ? opts->description : NULL;
+  const char *cancel = opts ? opts->cancel : NULL;
+
+  bool preserve_key = true;
+
+  return delete_mnemonic_from_android_keystore(
+    require_bio, allow_cred, title, subtitle, description, cancel, preserve_key, out_error, error_size
+  );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->account) ? opts->account : NULL;
