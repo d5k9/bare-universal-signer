@@ -1,6 +1,326 @@
-# bare-siner
+# bare-signer
 
-Template repository for creating Bare native addons. For information on how to use the template, see [Creating a repository from a template](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+A Bare native addon for secure mnemonic storage and cryptographic signing using HD wallets (BIP-32/BIP-39/SLIP-10).
+
+## Features
+
+- Secure mnemonic storage using platform keychain (iOS/macOS) with biometric protection
+- HD key derivation using industry-standard libraries:
+  - BIP-32/BIP-39 via [@scure/bip32](https://github.com/paulmillr/scure-bip32) and [@scure/bip39](https://github.com/paulmillr/scure-bip39)
+  - SLIP-10 via [micro-key-producer](https://github.com/paulmillr/micro-key-producer)
+- Signing with secp256k1 and ed25519 curves via [@noble/curves](https://github.com/paulmillr/noble-curves)
+- `Signer` class for caching unlocked mnemonics with auto-lock
+- Pure JavaScript cryptographic operations (no universal-signer dependency)
+
+## Installation
+
+```console
+npm install bare-signer
+```
+
+## Building
+
+This package requires building the native addon before use. The project uses [@noble/curves](https://github.com/paulmillr/noble-curves), [@scure/bip32](https://github.com/paulmillr/scure-bip32), [@scure/bip39](https://github.com/paulmillr/scure-bip39), and [micro-key-producer](https://github.com/paulmillr/micro-key-producer) for cryptographic operations.
+
+### Prerequisites
+
+- Node.js and npm
+- [bare-make](https://github.com/holepunchto/bare-make) for building native addons
+- Platform-specific build tools:
+  - macOS: Xcode Command Line Tools
+  - iOS: Xcode with iOS SDK
+  - Android: Android NDK
+
+### Quick Build
+
+For a quick build of all iOS and macOS targets, use the provided build script:
+
+```console
+./rebuild.sh
+```
+
+This script will build:
+
+- iOS arm64 (device)
+- iOS arm64 simulator
+- macOS arm64 (darwin)
+
+### Manual Build Steps
+
+1. **Install dependencies:**
+
+   ```console
+   npm install
+   ```
+
+2. **Generate the build system:**
+
+   ```console
+   npx bare-make generate
+   ```
+
+   Optional flags:
+   - `--debug` - Enable debug symbols and assertions
+   - `--platform <platform>` - Target platform (darwin, ios, android)
+   - `--arch <arch>` - Target architecture (arm64, x64, arm, ia32)
+   - `--simulator` - Build for iOS simulator
+   - `-b <dir>` - Custom build directory
+
+3. **Build the addon:**
+
+   ```console
+   npx bare-make build
+   ```
+
+   Add `-b <dir>` if you used a custom build directory.
+
+4. **Install the built addon:**
+
+   ```console
+   npx bare-make install --link
+   ```
+
+   The `--link` flag creates a symlink instead of copying, useful during development.
+
+### Multi-Platform Builds
+
+To build for specific platforms:
+
+```console
+# macOS ARM64
+npx bare-make generate --platform darwin --arch arm64 -b build/darwin-arm64
+npx bare-make build -b build/darwin-arm64
+npx bare-make install --link -b build/darwin-arm64
+
+# iOS ARM64 (device)
+npx bare-make generate --platform ios --arch arm64 -b build/ios-arm64
+npx bare-make build -b build/ios-arm64
+npx bare-make install --link -b build/ios-arm64
+
+# iOS ARM64 (simulator)
+npx bare-make generate --platform ios --arch arm64 --simulator -b build/ios-sim-arm64
+npx bare-make build -b build/ios-sim-arm64
+npx bare-make install --link -b build/ios-sim-arm64
+
+# Android ARM64
+export ANDROID_HOME=${HOME}/Library/Android/sdk
+npx bare-make generate --platform android --arch arm64 -b build/android-arm64
+npx bare-make build -b build/android-arm64
+npx bare-make install --link -b build/android-arm64
+```
+
+### Rebuilding
+
+If you update `bare-make` or your compiler toolchain, regenerate the build system:
+
+```console
+npx bare-make generate --no-cache
+```
+
+### Running Tests
+
+After building, run the test suite:
+
+```console
+npm test
+```
+
+All tests must pass before publishing.
+
+## API
+
+### Standalone Functions
+
+These functions read from the keychain on each call, requiring biometric authentication every time.
+
+#### `createMnemonic(options)`
+
+Creates a new BIP-39 mnemonic and optionally stores it in the system keychain.
+
+```js
+const signer = require('bare-signer')
+
+// Create and store a 12-word mnemonic
+await signer.createMnemonic()
+
+// Create a 24-word mnemonic and return it
+const mnemonic = await signer.createMnemonic({
+  wordCount: 24,
+  returnMnemonic: true
+})
+```
+
+**Options:**
+
+- `wordCount` - Number of words: 12, 15, 18, 21, or 24 (default: 12)
+- `returnMnemonic` - Return the mnemonic as a `Uint8Array` (default: false)
+- `storeMnemonic` - Store in system keychain (default: true)
+- `opts.service` - Keychain service name (default: "bare-signer-service")
+- `opts.account` - Keychain account name (default: "mnemonic")
+- `opts.access_control` - Biometric requirement (iOS/macOS):
+  - `"UserPresence"` - Device passcode or biometrics (default)
+  - `"BiometryAny"` - Any enrolled biometric
+  - `"BiometryCurrentSet"` - Current enrolled biometrics only
+
+#### `importMnemonic(options)`
+
+Imports an existing mnemonic into the system keychain.
+
+```js
+const mnemonic = Buffer.from('abandon abandon abandon ...', 'utf8')
+await signer.importMnemonic({ mnemonic })
+```
+
+**Options:**
+
+- `mnemonic` - `Uint8Array` containing the mnemonic (required)
+- `validate` - Validate mnemonic before storing (default: true)
+- `opts` - Keychain options (same as `createMnemonic`)
+
+#### `readMnemonic(options)`
+
+Reads the mnemonic from the system keychain.
+
+```js
+const mnemonic = await signer.readMnemonic({
+  opts: { title: 'Authenticate to read wallet' }
+})
+```
+
+**Options:**
+
+- `opts.service` - Keychain service name
+- `opts.account` - Keychain account name
+- `opts.title` - Biometric prompt title (iOS/macOS)
+
+**Returns:** `Uint8Array`
+
+#### `deleteMnemonic(options)`
+
+Deletes the mnemonic from the system keychain.
+
+```js
+await signer.deleteMnemonic()
+```
+
+#### `sign(options)`
+
+Signs data using a derived key.
+
+```js
+const signature = await signer.sign({
+  data: messageHash,
+  path: "m/44'/60'/0'/0/0",
+  curve: 'secp256k1'
+})
+```
+
+**Options:**
+
+- `mnemonic` - Use this mnemonic instead of reading from keychain
+- `password` - BIP-39 passphrase (default: '')
+- `path` - Derivation path (default: "m/44'/60'/0'/0/0")
+- `curve` - `"secp256k1"` or `"ed25519"` (default: "secp256k1")
+- `data` - Data to sign
+- `opts` - Keychain options for reading mnemonic
+
+#### `getPublicKey(options)`
+
+Gets the public key for a derived key.
+
+```js
+const pubkey = await signer.getPublicKey({
+  path: "m/44'/60'/0'/0/0",
+  curve: 'secp256k1'
+})
+```
+
+**Options:** Same as `sign()` except `data`.
+
+**Returns:** `Uint8Array`
+
+### Signer Class
+
+The `Signer` class caches the unlocked mnemonic in memory, allowing multiple signing operations with a single biometric authentication. The mnemonic is automatically locked after a timeout.
+
+```js
+const { Signer } = require('bare-signer')
+
+const signer = new Signer({ autoLockMs: 30000 })
+
+// First call triggers biometric auth, subsequent calls use cached mnemonic
+const sig1 = await signer.sign({ data: hash1 })
+const sig2 = await signer.sign({ data: hash2 })
+
+// Manually lock when done
+signer.lock()
+```
+
+#### `new Signer(options)`
+
+**Options:**
+
+- `autoLockMs` - Auto-lock timeout in milliseconds (default: 30000). Set to `0` to disable auto-lock.
+- `opts` - Keychain options reused for all operations
+
+#### `signer.sign(options)`
+
+Signs data using the cached mnemonic.
+
+**Options:**
+
+- `password` - BIP-39 passphrase (default: '')
+- `path` - Derivation path (default: "m/44'/60'/0'/0/0")
+- `curve` - `"secp256k1"` or `"ed25519"` (default: "secp256k1")
+- `data` - Data to sign
+
+#### `signer.getPublicKey(options)`
+
+Gets the public key using the cached mnemonic.
+
+**Options:** Same as `sign()` except `data`.
+
+#### `signer.readMnemonic()`
+
+Returns the cached mnemonic as a `Uint8Array`.
+
+#### `signer.lock()`
+
+Clears the cached mnemonic from memory (zeroes the buffer).
+
+#### `signer.isUnlocked()`
+
+Returns `true` if the mnemonic is currently cached.
+
+## Dependencies
+
+This project uses the following cryptographic libraries from Paul Miller ([@paulmillr](https://github.com/paulmillr)):
+
+- **[@noble/curves](https://github.com/paulmillr/noble-curves)** - Audited, minimal elliptic curve cryptography
+  - Used for secp256k1 and ed25519 signing operations
+- **[@scure/bip32](https://github.com/paulmillr/scure-bip32)** - BIP-32 HD key derivation
+  - Implements hierarchical deterministic wallet key generation
+- **[@scure/bip39](https://github.com/paulmillr/scure-bip39)** - BIP-39 mnemonic phrases
+  - Handles mnemonic generation, validation, and seed derivation
+- **[micro-key-producer](https://github.com/paulmillr/micro-key-producer)** - SLIP-10 key derivation
+  - Used for ed25519 hierarchical key derivation
+
+These libraries provide secure, audited, and well-maintained implementations of cryptographic standards, replacing the previous universal-signer dependency.
+
+## Technical Details
+
+### Polyfills
+
+The package automatically sets up necessary polyfills for the Bare runtime:
+
+- `TextEncoder` / `TextDecoder` - From `bare-encoding`
+- `crypto.getRandomValues` - Using `bare-crypto.randomBytes()`
+
+These are initialized before any cryptographic libraries are loaded to ensure compatibility.
+
+### ES Module Support
+
+The package uses ES modules (`type: "module"` in package.json). The native addon is loaded using `import.meta.addon()` with proper path resolution for the Bare runtime.
 
 ## Building
 
@@ -8,6 +328,7 @@ Template repository for creating Bare native addons. For information on how to u
 
 ```console
 git submodule update --remote --recursive --init
+npm install
 ```
 
 Script to build ios & ios-simulator bundles:
@@ -79,7 +400,7 @@ gh run download --name prebuilds --dir prebuilds
 > [!IMPORTANT]
 > You still need to manually run `npm pub` to publish the package to npm.
 
-## Dependencies
+## External Dependencies
 
 Addons are rarely self-contained and most often need to pull in external native libraries. For this, <https://github.com/holepunchto/cmake-fetch> should be used. Start by installing the package as a development dependency:
 

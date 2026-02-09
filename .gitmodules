@@ -1,3 +1,0 @@
-[submodule "external/signer"]
-	path = external/signer
-	url = git@github.com:idyllicvision/universal-signer.git
