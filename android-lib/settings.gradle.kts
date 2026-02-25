@@ -5,8 +5,7 @@ pluginManagement {
         gradlePluginPortal()
     }
     plugins {
-        id("com.android.library") version "8.5.2"
-        kotlin("android") version "1.9.24"
+        id("com.android.library") version "9.0.1"
     }
 }
 
