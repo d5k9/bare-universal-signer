@@ -306,6 +306,7 @@ release_and_done:
   if (jName) (*env)->DeleteLocalRef(env, jName);
 
 done:
+  if (helperClass) (*env)->DeleteLocalRef(env, helperClass);
   (*javaVM)->DetachCurrentThread(javaVM);
   return rc;
 }
@@ -413,6 +414,7 @@ release_and_done:
   if (jName) (*env)->DeleteLocalRef(env, jName);
 
 done:
+  if (helperClass) (*env)->DeleteLocalRef(env, helperClass);
   (*javaVM)->DetachCurrentThread(javaVM);
   return rc;
 }

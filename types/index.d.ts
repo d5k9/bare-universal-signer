@@ -209,7 +209,27 @@ export type KeychainOptions = {
      */
     title?: string;
     /**
-     * - Access control
+     * - Access control (Apple)
      */
     access_control?: "UserPresence" | "BiometryAny" | "BiometryCurrentSet";
+    /**
+     * - Require biometric authentication (Android)
+     */
+    requireBiometric?: boolean;
+    /**
+     * - Allow device credential fallback (Android)
+     */
+    allowDeviceCredential?: boolean;
+    /**
+     * - Biometric prompt subtitle (Android)
+     */
+    subtitle?: string;
+    /**
+     * - Biometric prompt description (Android)
+     */
+    description?: string;
+    /**
+     * - Biometric prompt cancel button text (Android)
+     */
+    cancel?: string;
 };

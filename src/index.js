@@ -37,7 +37,12 @@ function decodeHexPrivateKey (hex) {
  * @typedef {Object} KeychainOptions
  * @property {string} [service] - Keychain service name (Apple: kSecAttrService)
  * @property {string} [title] - Biometric prompt title
- * @property {'UserPresence'|'BiometryAny'|'BiometryCurrentSet'} [access_control] - Access control
+ * @property {'UserPresence'|'BiometryAny'|'BiometryCurrentSet'} [access_control] - Access control (Apple)
+ * @property {boolean} [requireBiometric] - Require biometric authentication (Android)
+ * @property {boolean} [allowDeviceCredential] - Allow device credential fallback (Android)
+ * @property {string} [subtitle] - Biometric prompt subtitle (Android)
+ * @property {string} [description] - Biometric prompt description (Android)
+ * @property {string} [cancel] - Biometric prompt cancel button text (Android)
  */
 
 /**
