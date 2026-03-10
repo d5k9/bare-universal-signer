@@ -69,8 +69,8 @@ map_access_control_string(const char *access_control_str) {
 int
 store_data_in_apple_keychain(
   const char *data,
+  const char *name,
   const char *service_param,
-  const char *account_param,
   const char *access_control_str,
   char *error_msg,
   size_t *error_size
@@ -87,8 +87,8 @@ store_data_in_apple_keychain(
     ? service_param
     : SIGNER_DEFAULT_SERVICE;
 
-  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
-    ? account_param
+  const char *account_name = (name != NULL && strlen(name) > 0)
+    ? name
     : SIGNER_DEFAULT_ACCOUNT;
 
   SecAccessControlCreateFlags access_flags = map_access_control_string(access_control_str);
@@ -188,8 +188,8 @@ int
 get_data_from_apple_keychain(
   char *out_data,
   size_t *data_size,
+  const char *name,
   const char *service_param,
-  const char *account_param,
   const char *title_param,
   char *error_msg,
   size_t *error_size
@@ -213,8 +213,8 @@ get_data_from_apple_keychain(
     ? service_param
     : SIGNER_DEFAULT_SERVICE;
 
-  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
-    ? account_param
+  const char *account_name = (name != NULL && strlen(name) > 0)
+    ? name
     : SIGNER_DEFAULT_ACCOUNT;
 
   service = CFStringCreateWithCString(kCFAllocatorDefault, service_name, kCFStringEncodingUTF8);
@@ -288,8 +288,8 @@ cleanup:
 // Returns 0 on success, -1 on error
 int
 delete_data_from_apple_keychain(
+  const char *name,
   const char *service_param,
-  const char *account_param,
   char *error_msg,
   size_t *error_size
 ) {
@@ -305,8 +305,8 @@ delete_data_from_apple_keychain(
     ? service_param
     : SIGNER_DEFAULT_SERVICE;
 
-  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
-    ? account_param
+  const char *account_name = (name != NULL && strlen(name) > 0)
+    ? name
     : SIGNER_DEFAULT_ACCOUNT;
 
   service = CFStringCreateWithCString(kCFAllocatorDefault, service_name, kCFStringEncodingUTF8);

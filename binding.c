@@ -276,14 +276,16 @@ get_data_from_keystore(char *out_data, size_t *data_size, char *out_error, size_
   const char *description = opts ? opts->description : NULL;
   const char *cancel = opts ? opts->cancel : NULL;
 
+  const char *name = opts ? opts->name : NULL;
+
   return get_data_from_android_keystore(
-    out_data, data_size, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+    out_data, data_size, name, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
   );
 #elif defined(__APPLE__)
+  const char *name = (opts && opts->name) ? opts->name : NULL;
   const char *service = (opts && opts->service) ? opts->service : NULL;
-  const char *account = (opts && opts->name) ? opts->name : NULL;
   const char *title = (opts && opts->title) ? opts->title : NULL;
-  return get_data_from_apple_keychain(out_data, data_size, service, account, title, out_error, error_size);
+  return get_data_from_apple_keychain(out_data, data_size, name, service, title, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "retrieving data from the keystore is not implemented on this platform";
@@ -306,14 +308,16 @@ store_data_in_keystore(const char *data, char *out_error, size_t *error_size, ba
   const char *description = opts ? opts->description : NULL;
   const char *cancel = opts ? opts->cancel : NULL;
 
+  const char *name = opts ? opts->name : NULL;
+
   return store_data_in_android_keystore(
-    data, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+    data, name, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
   );
 #elif defined(__APPLE__)
+  const char *name = opts ? opts->name : NULL;
   const char *service = (opts && opts->service) ? opts->service : NULL;
-  const char *account = (opts && opts->name) ? opts->name : NULL;
   const char *access_control = (opts && opts->access_control) ? opts->access_control : NULL;
-  return store_data_in_apple_keychain(data, service, account, access_control, out_error, error_size);
+  return store_data_in_apple_keychain(data, name, service, access_control, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "storing data in the keystore is not implemented on this platform";
@@ -337,13 +341,15 @@ delete_data_from_keystore(char *out_error, size_t *error_size, bare_signer_biome
 
   bool preserve_key = true;
 
+  const char *name = opts ? opts->name : NULL;
+
   return delete_data_from_android_keystore(
-    require_bio, allow_cred, title, subtitle, description, cancel, preserve_key, out_error, error_size
+    name, require_bio, allow_cred, title, subtitle, description, cancel, preserve_key, out_error, error_size
   );
 #elif defined(__APPLE__)
+  const char *name = opts ? opts->name : NULL;
   const char *service = (opts && opts->service) ? opts->service : NULL;
-  const char *account = (opts && opts->name) ? opts->name : NULL;
-  return delete_data_from_apple_keychain(service, account, out_error, error_size);
+  return delete_data_from_apple_keychain(name, service, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "deleting data from the keystore is not implemented on this platform";

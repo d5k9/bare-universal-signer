@@ -111,6 +111,7 @@ find_app_class(JNIEnv *env, const char *class_name) {
 int
 store_data_in_android_keystore(
   const char *data,
+  const char *name,
   bool require_biometric,
   bool allow_device_credential,
   const char *title,
@@ -120,6 +121,7 @@ store_data_in_android_keystore(
   char *out_error,
   size_t *error_size
 ) {
+  (void) name;
   if (data == NULL || *data == '\0') {
     if (out_error && error_size) safe_copy_string("Data is null or empty", out_error, error_size);
     return -1;
@@ -220,8 +222,9 @@ done:
 
 int
 delete_data_from_android_keystore(
-  bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, bool preserve_key, char *out_error, size_t *error_size
+  const char *name, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, bool preserve_key, char *out_error, size_t *error_size
 ) {
+  (void) name;
   ensure_javavm_initialized();
   if (javaVM == NULL) {
     if (out_error && error_size) safe_copy_string("JavaVM not initialized", out_error, error_size);
@@ -302,8 +305,9 @@ done:
 
 int
 get_data_from_android_keystore(
-  char *out_data, size_t *data_size, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, char *out_error, size_t *error_size
+  char *out_data, size_t *data_size, const char *name, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, char *out_error, size_t *error_size
 ) {
+  (void) name;
   ensure_javavm_initialized();
   if (javaVM == NULL) {
     if (out_error && error_size) safe_copy_string("JavaVM not initialized", out_error, error_size);

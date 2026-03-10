@@ -80,11 +80,11 @@ Key changes:
 
 ### Task 4: Thread `name` through C to platform functions
 
-- [ ] Update dispatch functions in `binding.c` to pass `opts->name` to platform functions
-- [ ] Update function signatures in `binding.h` to accept `const char *name`
-- [ ] Update Android functions in `binding_android.c` to accept `name` (pass-through only for now)
-- [ ] Update Apple functions in `binding_darwin.c` to accept `name` (pass-through only for now)
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] Update dispatch functions in `binding.c` to pass `opts->name` to platform functions
+- [x] Update function signatures in `binding.h` to accept `const char *name`
+- [x] Update Android functions in `binding_android.c` to accept `name` (pass-through only for now)
+- [x] Update Apple functions in `binding_darwin.c` to accept `name` (pass-through only for now)
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 5: Apple — use `name` as Keychain account
 
