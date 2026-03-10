@@ -67,8 +67,8 @@ map_access_control_string(const char *access_control_str) {
 }
 
 int
-store_mnemonic_in_apple_keychain(
-  const char *mnemonic,
+store_data_in_apple_keychain(
+  const char *data,
   const char *service_param,
   const char *account_param,
   const char *access_control_str,
@@ -77,8 +77,8 @@ store_mnemonic_in_apple_keychain(
 ) {
   int rc = -1;
 
-  if (mnemonic == NULL || strlen(mnemonic) == 0) {
-    safe_copy_string("mnemonic is NULL or empty", error_msg, error_size);
+  if (data == NULL || strlen(data) == 0) {
+    safe_copy_string("data is NULL or empty", error_msg, error_size);
     return -1;
   }
 
@@ -113,7 +113,7 @@ store_mnemonic_in_apple_keychain(
     goto cleanup;
   }
 
-  value = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)mnemonic, strlen(mnemonic));
+  value = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)data, strlen(data));
   if (value == NULL) {
     safe_copy_string("CFDataCreate failed", error_msg, error_size);
     goto cleanup;
@@ -182,12 +182,12 @@ cleanup:
 }
 
 // Returns 0 on success, -1 on error
-// On input: *mnemonic_size and *error_size contain buffer sizes
-// On output: *mnemonic_size and *error_size contain actual bytes written (including null terminator)
+// On input: *data_size and *error_size contain buffer sizes
+// On output: *data_size and *error_size contain actual bytes written (including null terminator)
 int
-get_mnemonic_from_apple_keychain(
-  char *out_mnemonic,
-  size_t *mnemonic_size,
+get_data_from_apple_keychain(
+  char *out_data,
+  size_t *data_size,
   const char *service_param,
   const char *account_param,
   const char *title_param,
@@ -203,7 +203,7 @@ get_mnemonic_from_apple_keychain(
   CFStringRef account = NULL;
   CFStringRef title = NULL;
 
-  if (out_mnemonic == NULL || mnemonic_size == NULL) {
+  if (out_data == NULL || data_size == NULL) {
     safe_copy_string("Invalid arguments", error_msg, error_size);
     goto cleanup;
   }
@@ -264,14 +264,14 @@ get_mnemonic_from_apple_keychain(
   CFIndex len = CFDataGetLength(data);
   const UInt8 *bytes = CFDataGetBytePtr(data);
 
-  if (len > *mnemonic_size - 1) {
-    safe_copy_string("Mnemonic output buffer too small", error_msg, error_size);
+  if (len > *data_size - 1) {
+    safe_copy_string("Output buffer too small", error_msg, error_size);
     goto cleanup;
   }
 
-  memcpy(out_mnemonic, bytes, len);
-  out_mnemonic[len] = '\0';
-  *mnemonic_size = len + 1;
+  memcpy(out_data, bytes, len);
+  out_data[len] = '\0';
+  *data_size = len + 1;
   // printf("[C] keychain item read (%ld bytes): %.*s\n", (long) len, (int) len, (const char *) bytes);
 
   rc = 0;
@@ -285,10 +285,9 @@ cleanup:
   return rc;
 }
 
-// Delete mnemonic from Apple Keychain
 // Returns 0 on success, -1 on error
 int
-delete_mnemonic_from_apple_keychain(
+delete_data_from_apple_keychain(
   const char *service_param,
   const char *account_param,
   char *error_msg,

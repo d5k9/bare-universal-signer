@@ -19,12 +19,12 @@ typedef struct {
 } bare_signer_biometric_opts_t;
 
 int
-get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts);
+get_data_from_keystore(char *out_data, size_t *data_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts);
 
 static js_value_t*
 mk_error(js_env_t *env, const char *code_str, const char *msg_str);
 
-enum { bare_signer_MNEMONIC_LEN = 256 };
+enum { bare_signer_DATA_LEN = 256 };
 enum { bare_signer_MAX_ERROR_LEN = 4096 };
 
 void
@@ -267,7 +267,7 @@ mk_error(js_env_t *env, const char *code_str, const char *msg_str) {
 }
 
 int
-get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
+get_data_from_keystore(char *out_data, size_t *data_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
   bool require_bio = opts && opts->require_biometric;
   bool allow_cred = opts && opts->allow_device_credential;
@@ -276,28 +276,28 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
   const char *description = opts ? opts->description : NULL;
   const char *cancel = opts ? opts->cancel : NULL;
 
-  return get_mnemonic_from_android_keystore(
-    out_mnemonic, mnemonic_size, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+  return get_data_from_android_keystore(
+    out_data, data_size, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
   );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->name) ? opts->name : NULL;
   const char *title = (opts && opts->title) ? opts->title : NULL;
-  return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, service, account, title, out_error, error_size);
+  return get_data_from_apple_keychain(out_data, data_size, service, account, title, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
-    const char *msg = "retrieving mnemonic from the keystore is not implemented on this platform";
+    const char *msg = "retrieving data from the keystore is not implemented on this platform";
     safe_copy_string(msg, out_error, error_size);
   } else if (error_size != NULL) {
     *error_size = 0;
   }
-  if (mnemonic_size != NULL) *mnemonic_size = 0;
+  if (data_size != NULL) *data_size = 0;
   return -1;
 #endif
 }
 
 int
-store_mnemonic_in_keystore(const char *mnemonic, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
+store_data_in_keystore(const char *data, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
   bool require_bio = opts && opts->require_biometric;
   bool allow_cred = opts && opts->allow_device_credential;
@@ -306,17 +306,17 @@ store_mnemonic_in_keystore(const char *mnemonic, char *out_error, size_t *error_
   const char *description = opts ? opts->description : NULL;
   const char *cancel = opts ? opts->cancel : NULL;
 
-  return store_mnemonic_in_android_keystore(
-    mnemonic, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+  return store_data_in_android_keystore(
+    data, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
   );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->name) ? opts->name : NULL;
   const char *access_control = (opts && opts->access_control) ? opts->access_control : NULL;
-  return store_mnemonic_in_apple_keychain(mnemonic, service, account, access_control, out_error, error_size);
+  return store_data_in_apple_keychain(data, service, account, access_control, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
-    const char *msg = "storing mnemonic in the keystore is not implemented on this platform";
+    const char *msg = "storing data in the keystore is not implemented on this platform";
     safe_copy_string(msg, out_error, error_size);
   } else if (error_size != NULL) {
     *error_size = 0;
@@ -326,7 +326,7 @@ store_mnemonic_in_keystore(const char *mnemonic, char *out_error, size_t *error_
 }
 
 int
-delete_mnemonic_from_keystore(char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
+delete_data_from_keystore(char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
   bool require_bio = opts && opts->require_biometric;
   bool allow_cred = opts && opts->allow_device_credential;
@@ -337,16 +337,16 @@ delete_mnemonic_from_keystore(char *out_error, size_t *error_size, bare_signer_b
 
   bool preserve_key = true;
 
-  return delete_mnemonic_from_android_keystore(
+  return delete_data_from_android_keystore(
     require_bio, allow_cred, title, subtitle, description, cancel, preserve_key, out_error, error_size
   );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *account = (opts && opts->name) ? opts->name : NULL;
-  return delete_mnemonic_from_apple_keychain(service, account, out_error, error_size);
+  return delete_data_from_apple_keychain(service, account, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
-    const char *msg = "deleting mnemonic from the keystore is not implemented on this platform";
+    const char *msg = "deleting data from the keystore is not implemented on this platform";
     safe_copy_string(msg, out_error, error_size);
   } else if (error_size != NULL) {
     *error_size = 0;
@@ -369,7 +369,7 @@ bare_signer_delete_data_async_do(uv_work_t *req) {
 
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   size_t error_len = bare_signer_MAX_ERROR_LEN;
-  int err = delete_mnemonic_from_keystore(error_msg, &error_len, ctx->opts);
+  int err = delete_data_from_keystore(error_msg, &error_len, ctx->opts);
   if (err != 0) {
     ctx->error_msg = strdup(error_msg);
     return;
@@ -386,14 +386,14 @@ bare_signer_delete_data_async_done(uv_work_t *req, int status) {
   assert(e == 0);
 
   if (status != 0) {
-    js_value_t* error = mk_error(ctx->env, "DELETE_MNEMONIC_ERROR", "uv work request failed");
+    js_value_t* error = mk_error(ctx->env, "DELETE_DATA_ERROR", "uv work request failed");
     e = js_reject_deferred(ctx->env, ctx->deferred, error);
     assert(e == 0);
     goto cleanup;
   }
 
   if (ctx->error_msg != NULL) {
-    js_value_t* error = mk_error(ctx->env, "DELETE_MNEMONIC_ERROR", ctx->error_msg);
+    js_value_t* error = mk_error(ctx->env, "DELETE_DATA_ERROR", ctx->error_msg);
     e = js_reject_deferred(ctx->env, ctx->deferred, error);
     assert(e == 0);
     goto cleanup;
@@ -442,7 +442,7 @@ bare_signer_delete_data(js_env_t *env, js_callback_info_t *info) {
   e = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(e == 0);
   if (argc != args_num) {
-    js_value_t *js_err = mk_error(env, "DELETE_MNEMONIC_ERROR", "invalid number of arguments, expected 1");
+    js_value_t *js_err = mk_error(env, "DELETE_DATA_ERROR", "invalid number of arguments, expected 1");
     js_reject_deferred(env, deferred, js_err);
     goto cleanup;
   }
@@ -452,13 +452,13 @@ bare_signer_delete_data(js_env_t *env, js_callback_info_t *info) {
   assert(e == 0);
   if (!ok_opts) {
     snprintf(error_msg2, sizeof(error_msg2), "argument 1 must be an object");
-    js_reject_deferred(env, deferred, mk_error(env, "DELETE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "DELETE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
   opts = bare_signer_biometric_opts_parse(env, argv[0], &error);
   if (opts == NULL) {
     snprintf(error_msg2, sizeof(error_msg2), "opts: %s", error.message);
-    js_reject_deferred(env, deferred, mk_error(env, "DELETE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "DELETE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
 
@@ -489,7 +489,7 @@ typedef struct {
   js_env_t *env;
   js_deferred_t *deferred;
   bare_signer_biometric_opts_t* opts;
-  char mnemonic[bare_signer_MNEMONIC_LEN];
+  char data[bare_signer_DATA_LEN];
   char* error_msg;
 } bare_signer_read_data_work_context_t;
 
@@ -497,10 +497,10 @@ static void
 bare_signer_read_data_async_do(uv_work_t *req) {
   bare_signer_read_data_work_context_t *ctx = (bare_signer_read_data_work_context_t *) req->data;
 
-  size_t mnemonic_len = bare_signer_MNEMONIC_LEN;
+  size_t data_len = bare_signer_DATA_LEN;
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   size_t error_len = bare_signer_MAX_ERROR_LEN;
-  int err = get_mnemonic_from_keystore(ctx->mnemonic, &mnemonic_len, error_msg, &error_len, ctx->opts);
+  int err = get_data_from_keystore(ctx->data, &data_len, error_msg, &error_len, ctx->opts);
   if (err != 0) {
     ctx->error_msg = strdup(error_msg);
     return;
@@ -517,25 +517,25 @@ bare_signer_read_data_async_done(uv_work_t *req, int status) {
   assert(e == 0);
 
   if (status != 0) {
-    js_value_t* error = mk_error(ctx->env, "READ_MNEMONIC_ERROR", "uv work request failed");
+    js_value_t* error = mk_error(ctx->env, "READ_DATA_ERROR", "uv work request failed");
     e = js_reject_deferred(ctx->env, ctx->deferred, error);
     assert(e == 0);
     goto cleanup;
   }
 
   if (ctx->error_msg != NULL) {
-    js_value_t* error = mk_error(ctx->env, "READ_MNEMONIC_ERROR", ctx->error_msg);
+    js_value_t* error = mk_error(ctx->env, "READ_DATA_ERROR", ctx->error_msg);
     e = js_reject_deferred(ctx->env, ctx->deferred, error);
     assert(e == 0);
     goto cleanup;
   }
 
-  size_t mnemonic_len = strlen(ctx->mnemonic);
+  size_t data_len = strlen(ctx->data);
   void *buffer_data;
   js_value_t *result;
-  e = js_create_arraybuffer(ctx->env, mnemonic_len, &buffer_data, &result);
+  e = js_create_arraybuffer(ctx->env, data_len, &buffer_data, &result);
   assert(e == 0);
-  memcpy(buffer_data, ctx->mnemonic, mnemonic_len);
+  memcpy(buffer_data, ctx->data, data_len);
   e = js_resolve_deferred(ctx->env, ctx->deferred, result);
   assert(e == 0);
 
@@ -544,7 +544,7 @@ cleanup:
   e = js_close_handle_scope(ctx->env, scope);
   assert(e == 0);
 
-  memset(ctx->mnemonic, 0, sizeof(ctx->mnemonic));
+  memset(ctx->data, 0, sizeof(ctx->data));
 
   if (ctx->error_msg != NULL) {
     free(ctx->error_msg);
@@ -578,7 +578,7 @@ bare_signer_read_data(js_env_t *env, js_callback_info_t *info) {
   e = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(e == 0);
   if (argc != args_num) {
-    js_value_t *js_err = mk_error(env, "READ_MNEMONIC_ERROR", "invalid number of arguments, expected 1");
+    js_value_t *js_err = mk_error(env, "READ_DATA_ERROR", "invalid number of arguments, expected 1");
     js_reject_deferred(env, deferred, js_err);
     goto cleanup;
   }
@@ -588,13 +588,13 @@ bare_signer_read_data(js_env_t *env, js_callback_info_t *info) {
   assert(e == 0);
   if (!ok_opts) {
     snprintf(error_msg2, sizeof(error_msg2), "argument 1 must be an object");
-    js_reject_deferred(env, deferred, mk_error(env, "READ_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "READ_DATA_ERROR", error_msg2));
     goto cleanup;
   }
   opts = bare_signer_biometric_opts_parse(env, argv[0], &error);
   if (opts == NULL) {
     snprintf(error_msg2, sizeof(error_msg2), "opts: %s", error.message);
-    js_reject_deferred(env, deferred, mk_error(env, "READ_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "READ_DATA_ERROR", error_msg2));
     goto cleanup;
   }
 
@@ -625,7 +625,7 @@ typedef struct {
   js_env_t *env;
   js_deferred_t *deferred;
   bare_signer_biometric_opts_t* opts;
-  char mnemonic[bare_signer_MNEMONIC_LEN];
+  char data[bare_signer_DATA_LEN];
   char* error_msg;
 } bare_signer_store_data_work_context_t;
 
@@ -635,7 +635,7 @@ bare_signer_store_data_async_do(uv_work_t *req) {
 
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   size_t error_len = bare_signer_MAX_ERROR_LEN;
-  int err = store_mnemonic_in_keystore(ctx->mnemonic, error_msg, &error_len, ctx->opts);
+  int err = store_data_in_keystore(ctx->data, error_msg, &error_len, ctx->opts);
   if (err != 0) {
     ctx->error_msg = strdup(error_msg);
     return;
@@ -652,14 +652,14 @@ bare_signer_store_data_async_done(uv_work_t *req, int status) {
   assert(e == 0);
 
   if (status != 0) {
-    js_value_t* error = mk_error(ctx->env, "STORE_MNEMONIC_ERROR", "uv work request failed");
+    js_value_t* error = mk_error(ctx->env, "STORE_DATA_ERROR", "uv work request failed");
     e = js_reject_deferred(ctx->env, ctx->deferred, error);
     assert(e == 0);
     goto cleanup;
   }
 
   if (ctx->error_msg != NULL) {
-    js_value_t* error = mk_error(ctx->env, "STORE_MNEMONIC_ERROR", ctx->error_msg);
+    js_value_t* error = mk_error(ctx->env, "STORE_DATA_ERROR", ctx->error_msg);
     e = js_reject_deferred(ctx->env, ctx->deferred, error);
     assert(e == 0);
     goto cleanup;
@@ -676,7 +676,7 @@ cleanup:
   e = js_close_handle_scope(ctx->env, scope);
   assert(e == 0);
 
-  memset(ctx->mnemonic, 0, sizeof(ctx->mnemonic));
+  memset(ctx->data, 0, sizeof(ctx->data));
 
   if (ctx->error_msg != NULL) {
     free(ctx->error_msg);
@@ -710,7 +710,7 @@ bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
   e = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(e == 0);
   if (argc != args_num) {
-    js_value_t *js_err = mk_error(env, "STORE_MNEMONIC_ERROR", "invalid number of arguments, expected 4");
+    js_value_t *js_err = mk_error(env, "STORE_DATA_ERROR", "invalid number of arguments, expected 4");
     js_reject_deferred(env, deferred, js_err);
     goto cleanup;
   }
@@ -719,21 +719,21 @@ bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
   e = js_is_arraybuffer(env, argv[0], &ok);
   assert(e == 0);
   if (!ok) {
-    snprintf(error_msg2, sizeof(error_msg2), "argument 1 (mnemonic) must be an ArrayBuffer");
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+    snprintf(error_msg2, sizeof(error_msg2), "argument 1 (data) must be an ArrayBuffer");
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
 
-  void *mnemonic_buffer;
+  void *data_buffer;
   size_t buffer_size;
-  e = js_get_arraybuffer_info(env, argv[0], &mnemonic_buffer, &buffer_size);
+  e = js_get_arraybuffer_info(env, argv[0], &data_buffer, &buffer_size);
   assert(e == 0);
 
   e = js_is_int32(env, argv[1], &ok);
   assert(e == 0);
   if (!ok) {
     snprintf(error_msg2, sizeof(error_msg2), "argument 2 (offset) must be an int");
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
   int64_t offset;
@@ -744,28 +744,28 @@ bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
   assert(e == 0);
   if (!ok) {
     snprintf(error_msg2, sizeof(error_msg2), "argument 3 (length) must be an int");
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
-  int64_t mnemonic_len;
-  e = js_get_value_int64(env, argv[2], &mnemonic_len);
+  int64_t data_len;
+  e = js_get_value_int64(env, argv[2], &data_len);
   assert(e == 0);
 
-  if (offset < 0 || mnemonic_len < 0) {
+  if (offset < 0 || data_len < 0) {
     snprintf(error_msg2, sizeof(error_msg2), "offset and length must be non-negative");
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
 
-  if ((size_t)offset + (size_t)mnemonic_len > buffer_size) {
+  if ((size_t)offset + (size_t)data_len > buffer_size) {
     snprintf(error_msg2, sizeof(error_msg2), "offset + length exceeds buffer size");
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
 
-  if ((size_t)mnemonic_len >= bare_signer_MNEMONIC_LEN) {
-    snprintf(error_msg2, sizeof(error_msg2), "mnemonic too long (max %d bytes)", bare_signer_MNEMONIC_LEN - 1);
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+  if ((size_t)data_len >= bare_signer_DATA_LEN) {
+    snprintf(error_msg2, sizeof(error_msg2), "data too long (max %d bytes)", bare_signer_DATA_LEN - 1);
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
 
@@ -773,13 +773,13 @@ bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
   assert(e == 0);
   if (!ok) {
     snprintf(error_msg2, sizeof(error_msg2), "argument 4 must be an object");
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
   opts = bare_signer_biometric_opts_parse(env, argv[3], &error);
   if (opts == NULL) {
     snprintf(error_msg2, sizeof(error_msg2), "opts: %s", error.message);
-    js_reject_deferred(env, deferred, mk_error(env, "STORE_MNEMONIC_ERROR", error_msg2));
+    js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }
 
@@ -788,8 +788,8 @@ bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
   ctx->work.data = ctx;
   ctx->env = env;
   ctx->deferred = deferred;
-  memcpy(ctx->mnemonic, (unsigned char *)mnemonic_buffer + offset, mnemonic_len);
-  ctx->mnemonic[mnemonic_len] = '\0';
+  memcpy(ctx->data, (unsigned char *)data_buffer + offset, data_len);
+  ctx->data[data_len] = '\0';
   ctx->opts = opts;
   opts = NULL;
 

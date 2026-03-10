@@ -109,8 +109,8 @@ find_app_class(JNIEnv *env, const char *class_name) {
 }
 
 int
-store_mnemonic_in_android_keystore(
-  const char *mnemonic,
+store_data_in_android_keystore(
+  const char *data,
   bool require_biometric,
   bool allow_device_credential,
   const char *title,
@@ -120,8 +120,8 @@ store_mnemonic_in_android_keystore(
   char *out_error,
   size_t *error_size
 ) {
-  if (mnemonic == NULL || *mnemonic == '\0') {
-    if (out_error && error_size) safe_copy_string("Mnemonic is null or empty", out_error, error_size);
+  if (data == NULL || *data == '\0') {
+    if (out_error && error_size) safe_copy_string("Data is null or empty", out_error, error_size);
     return -1;
   }
 
@@ -140,7 +140,7 @@ store_mnemonic_in_android_keystore(
 
   int rc = -1;
   jclass helperClass = NULL;
-  jstring jMnemonic = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
+  jstring jData = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
 
   helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
@@ -161,9 +161,9 @@ store_mnemonic_in_android_keystore(
     goto done;
   }
 
-  jMnemonic = (*env)->NewStringUTF(env, mnemonic);
-  if (!jMnemonic) {
-    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(mnemonic) failed", out_error, error_size);
+  jData = (*env)->NewStringUTF(env, data);
+  if (!jData) {
+    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(data) failed", out_error, error_size);
     goto done;
   }
 
@@ -172,7 +172,7 @@ store_mnemonic_in_android_keystore(
   if (description) jDescription = (*env)->NewStringUTF(env, description);
   if (cancel) jCancel = (*env)->NewStringUTF(env, cancel);
 
-  (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, jMnemonic, 60L,
+  (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, jData, 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel);
 
@@ -207,7 +207,7 @@ store_mnemonic_in_android_keystore(
   rc = 0;
 
 done:
-  if (jMnemonic) (*env)->DeleteLocalRef(env, jMnemonic);
+  if (jData) (*env)->DeleteLocalRef(env, jData);
   if (jTitle) (*env)->DeleteLocalRef(env, jTitle);
   if (jSubtitle) (*env)->DeleteLocalRef(env, jSubtitle);
   if (jDescription) (*env)->DeleteLocalRef(env, jDescription);
@@ -219,7 +219,7 @@ done:
 }
 
 int
-delete_mnemonic_from_android_keystore(
+delete_data_from_android_keystore(
   bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, bool preserve_key, char *out_error, size_t *error_size
 ) {
   ensure_javavm_initialized();
@@ -301,8 +301,8 @@ done:
 }
 
 int
-get_mnemonic_from_android_keystore(
-  char *out_mnemonic, size_t *mnemonic_size, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, char *out_error, size_t *error_size
+get_data_from_android_keystore(
+  char *out_data, size_t *data_size, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, char *out_error, size_t *error_size
 ) {
   ensure_javavm_initialized();
   if (javaVM == NULL) {
@@ -381,13 +381,13 @@ get_mnemonic_from_android_keystore(
     goto release_and_done;
   }
 
-  if (out_mnemonic && mnemonic_size) {
-    if (safe_copy_string(res, out_mnemonic, mnemonic_size) == 0) {
-      log_message("[read] success, %zu bytes", *mnemonic_size);
+  if (out_data && data_size) {
+    if (safe_copy_string(res, out_data, data_size) == 0) {
+      log_message("[read] success, %zu bytes", *data_size);
 
       rc = 0;
     } else {
-      if (out_error && error_size) safe_copy_string("mnemonic buffer too small", out_error, error_size);
+      if (out_error && error_size) safe_copy_string("data buffer too small", out_error, error_size);
     }
   }
 

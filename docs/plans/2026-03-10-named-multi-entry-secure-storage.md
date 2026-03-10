@@ -69,14 +69,14 @@ Key changes:
 
 ### Task 3: Rename internal platform-level C functions
 
-- [ ] In `binding.c`: rename `store_mnemonic_in_keystore` → `store_data_in_keystore`, `get_mnemonic_from_keystore` → `get_data_from_keystore`, `delete_mnemonic_from_keystore` → `delete_data_from_keystore`
-- [ ] In `binding.h`: rename Android functions (`store_mnemonic_in_android_keystore` → `store_data_in_android_keystore`, etc.)
-- [ ] In `binding.h`: rename Apple functions (`store_mnemonic_in_apple_keychain` → `store_data_in_apple_keychain`, etc.)
-- [ ] In `binding_android.c`: rename the three functions to match
-- [ ] In `binding_darwin.c`: rename the three functions to match
-- [ ] Rename local variables: `mnemonic` → `data`, `out_mnemonic` → `out_data`, `mnemonic_size` → `data_size` in platform functions and work context structs
-- [ ] Update all callsites in `binding.c`
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] In `binding.c`: rename `store_mnemonic_in_keystore` → `store_data_in_keystore`, `get_mnemonic_from_keystore` → `get_data_from_keystore`, `delete_mnemonic_from_keystore` → `delete_data_from_keystore`
+- [x] In `binding.h`: rename Android functions (`store_mnemonic_in_android_keystore` → `store_data_in_android_keystore`, etc.)
+- [x] In `binding.h`: rename Apple functions (`store_mnemonic_in_apple_keychain` → `store_data_in_apple_keychain`, etc.)
+- [x] In `binding_android.c`: rename the three functions to match
+- [x] In `binding_darwin.c`: rename the three functions to match
+- [x] Rename local variables: `mnemonic` → `data`, `out_mnemonic` → `out_data`, `mnemonic_size` → `data_size` in platform functions and work context structs
+- [x] Update all callsites in `binding.c`
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 4: Thread `name` through C to platform functions
 
