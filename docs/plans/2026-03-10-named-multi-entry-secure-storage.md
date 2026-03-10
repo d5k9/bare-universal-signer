@@ -88,9 +88,9 @@ Key changes:
 
 ### Task 5: Apple — use `name` as Keychain account
 
-- [ ] In `binding_darwin.c`: if `name` is non-NULL and non-empty, use it as `account_name` in store/read/delete
-- [ ] If `name` is NULL, fall back to `SIGNER_DEFAULT_ACCOUNT` (`"mnemonic"`)
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] In `binding_darwin.c`: if `name` is non-NULL and non-empty, use it as `account_name` in store/read/delete
+- [x] If `name` is NULL, fall back to `SIGNER_DEFAULT_ACCOUNT` (`"mnemonic"`)
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 6: Android — namespace SharedPreferences keys by `name`
 
