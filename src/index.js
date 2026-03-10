@@ -181,6 +181,42 @@ export function importMnemonic ({
 }
 
 /**
+ * Import a raw private key to secure storage.
+ * @param {Object} options - Options
+ * @returns {Promise<void>}
+ */
+export function importPrivateKey ({
+  privateKey,
+  name = 'private_key',
+  opts = {}
+} = {}) {
+  if (!privateKey || !(privateKey instanceof Uint8Array)) {
+    return Promise.reject(new Error('privateKey must be a Uint8Array'))
+  }
+
+  return binding.storeData(privateKey.buffer, privateKey.byteOffset, privateKey.byteLength, { ...opts, name })
+}
+
+/**
+ * Read a stored private key.
+ * @param {Object} options - Options
+ * @returns {Promise<Uint8Array>}
+ */
+export function readPrivateKey ({ name = 'private_key', opts = {} } = {}) {
+  return binding.readData({ ...opts, name })
+    .then(arrayBuffer => new Uint8Array(arrayBuffer))
+}
+
+/**
+ * Delete a stored private key.
+ * @param {Object} options - Options
+ * @returns {Promise<void>}
+ */
+export function deletePrivateKey ({ name = 'private_key', opts = {} } = {}) {
+  return binding.deleteData({ ...opts, name })
+}
+
+/**
  * Stateful signer with auto-lock support.
  */
 export class Signer {

@@ -1,5 +1,5 @@
 import test from 'brittle'
-import { createMnemonic, sign, getPublicKey, importMnemonic, Signer } from './src/index.js'
+import { createMnemonic, sign, getPublicKey, importMnemonic, importPrivateKey, readPrivateKey, deletePrivateKey, Signer } from './src/index.js'
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
@@ -92,6 +92,22 @@ test('password changes derived keys', async (t) => {
     curve: 'secp256k1'
   })
   t.not(Buffer.from(pubKey1).toString('hex'), Buffer.from(pubKey2).toString('hex'))
+})
+
+test('importPrivateKey - rejects non-Uint8Array', async (t) => {
+  await t.exception(async () => {
+    await importPrivateKey({ privateKey: 'string key' })
+  }, /must be a Uint8Array/)
+
+  await t.exception(async () => {
+    await importPrivateKey({ privateKey: null })
+  }, /must be a Uint8Array/)
+})
+
+test('importPrivateKey - rejects when no privateKey provided', async (t) => {
+  await t.exception(async () => {
+    await importPrivateKey({})
+  }, /must be a Uint8Array/)
 })
 
 test('importMnemonic - rejects non-Uint8Array', async (t) => {

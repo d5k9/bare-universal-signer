@@ -115,13 +115,13 @@ Key changes:
 
 ### Task 8: Add private key JS functions
 
-- [ ] Add `importPrivateKey({ privateKey, name = 'private_key', opts = {} })` in `src/index.js`
+- [x] Add `importPrivateKey({ privateKey, name = 'private_key', opts = {} })` in `src/index.js`
   - `privateKey` must be `Uint8Array`, no BIP39 validation
   - Calls `binding.storeData(buffer, offset, length, { ...opts, name })`
-- [ ] Add `readPrivateKey({ name = 'private_key', opts = {} })` in `src/index.js`
+- [x] Add `readPrivateKey({ name = 'private_key', opts = {} })` in `src/index.js`
   - Returns `Uint8Array`
-- [ ] Add `deletePrivateKey({ name = 'private_key', opts = {} })` in `src/index.js`
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] Add `deletePrivateKey({ name = 'private_key', opts = {} })` in `src/index.js`
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 9: Add `secretType` parameter to sign/getPublicKey
 
