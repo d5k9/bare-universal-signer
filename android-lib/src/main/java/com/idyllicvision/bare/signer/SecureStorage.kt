@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class SecureStorage(private val context: Context) {
+class SecureStorage(private val context: Context, entryName: String) {
 
     companion object {
         private const val KEY_ALIAS = "secure_text_key"
@@ -20,9 +20,10 @@ class SecureStorage(private val context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_LENGTH = 128
         private const val PREFS_NAME = "secure_prefs"
-        private const val ENCRYPTED_DATA_KEY = "encrypted_text"
-        private const val IV_KEY = "encryption_iv"
     }
+
+    private val encryptedDataKey = "encrypted_text_$entryName"
+    private val ivKey = "encryption_iv_$entryName"
 
     private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
         load(null)
@@ -63,7 +64,7 @@ class SecureStorage(private val context: Context) {
 
     fun getDecryptCipher(): Cipher {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val ivString = prefs.getString(IV_KEY, null)
+        val ivString = prefs.getString(ivKey, null)
             ?: throw IllegalStateException("No IV found")
 
         val iv = Base64.decode(ivString, Base64.DEFAULT)
@@ -80,15 +81,15 @@ class SecureStorage(private val context: Context) {
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().apply {
-            putString(ENCRYPTED_DATA_KEY, Base64.encodeToString(encrypted, Base64.DEFAULT))
-            putString(IV_KEY, Base64.encodeToString(iv, Base64.DEFAULT))
+            putString(encryptedDataKey, Base64.encodeToString(encrypted, Base64.DEFAULT))
+            putString(ivKey, Base64.encodeToString(iv, Base64.DEFAULT))
             apply()
         }
     }
 
     fun decryptText(cipher: Cipher): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val encryptedString = prefs.getString(ENCRYPTED_DATA_KEY, null)
+        val encryptedString = prefs.getString(encryptedDataKey, null)
             ?: throw IllegalStateException("No encrypted data found")
 
         val encrypted = Base64.decode(encryptedString, Base64.DEFAULT)
@@ -98,21 +99,21 @@ class SecureStorage(private val context: Context) {
 
     fun hasStoredData(): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.contains(ENCRYPTED_DATA_KEY)
+        return prefs.contains(encryptedDataKey)
     }
 
     @Throws(Exception::class)
     fun clearEncryptedText(preserveKey: Boolean = true) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-        if (!prefs.contains(ENCRYPTED_DATA_KEY) && !prefs.contains(IV_KEY)) {
+        if (!prefs.contains(encryptedDataKey) && !prefs.contains(ivKey)) {
             Log.d("SecureStorage", "No encrypted data found. Treat as success.")
             return
         }
 
         val ok = prefs.edit()
-            .remove(ENCRYPTED_DATA_KEY)
-            .remove(IV_KEY)
+            .remove(encryptedDataKey)
+            .remove(ivKey)
             .commit()
 
         if (!ok) {
@@ -160,7 +161,7 @@ class SecureStorage(private val context: Context) {
     @Throws(Exception::class)
     fun clearAllSecureState() {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit { remove(ENCRYPTED_DATA_KEY).remove(IV_KEY) }
+        prefs.edit { remove(encryptedDataKey).remove(ivKey) }
         if (keyStore.containsAlias(KEY_ALIAS)) {
             keyStore.deleteEntry(KEY_ALIAS)
         }

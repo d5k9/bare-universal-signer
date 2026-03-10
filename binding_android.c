@@ -121,7 +121,6 @@ store_data_in_android_keystore(
   char *out_error,
   size_t *error_size
 ) {
-  (void) name;
   if (data == NULL || *data == '\0') {
     if (out_error && error_size) safe_copy_string("Data is null or empty", out_error, error_size);
     return -1;
@@ -142,7 +141,7 @@ store_data_in_android_keystore(
 
   int rc = -1;
   jclass helperClass = NULL;
-  jstring jData = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
+  jstring jData = NULL, jName = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
 
   helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
@@ -152,7 +151,7 @@ store_data_in_android_keystore(
   }
 
   jmethodID saveMethod = (*env)->GetStaticMethodID(
-    env, helperClass, "saveEncryptedTextNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
+    env, helperClass, "saveEncryptedTextNative", "(Ljava/lang/String;Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
   );
   if (!saveMethod) {
     if (out_error && error_size) safe_copy_string("Failed to find saveEncryptedTextNative method", out_error, error_size);
@@ -169,12 +168,18 @@ store_data_in_android_keystore(
     goto done;
   }
 
+  jName = (*env)->NewStringUTF(env, name ? name : "mnemonic");
+  if (!jName) {
+    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(name) failed", out_error, error_size);
+    goto done;
+  }
+
   if (title) jTitle = (*env)->NewStringUTF(env, title);
   if (subtitle) jSubtitle = (*env)->NewStringUTF(env, subtitle);
   if (description) jDescription = (*env)->NewStringUTF(env, description);
   if (cancel) jCancel = (*env)->NewStringUTF(env, cancel);
 
-  (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, jData, 60L,
+  (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, jData, jName, 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel);
 
@@ -210,6 +215,7 @@ store_data_in_android_keystore(
 
 done:
   if (jData) (*env)->DeleteLocalRef(env, jData);
+  if (jName) (*env)->DeleteLocalRef(env, jName);
   if (jTitle) (*env)->DeleteLocalRef(env, jTitle);
   if (jSubtitle) (*env)->DeleteLocalRef(env, jSubtitle);
   if (jDescription) (*env)->DeleteLocalRef(env, jDescription);
@@ -224,7 +230,6 @@ int
 delete_data_from_android_keystore(
   const char *name, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, bool preserve_key, char *out_error, size_t *error_size
 ) {
-  (void) name;
   ensure_javavm_initialized();
   if (javaVM == NULL) {
     if (out_error && error_size) safe_copy_string("JavaVM not initialized", out_error, error_size);
@@ -248,7 +253,7 @@ delete_data_from_android_keystore(
   }
 
   jmethodID mid = (*env)->GetStaticMethodID(
-    env, helperClass, "deleteEncryptedTextNative", "(JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V"
+    env, helperClass, "deleteEncryptedTextNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V"
   );
   if (!mid) {
     if (out_error && error_size) safe_copy_string("deleteEncryptedTextNative not found", out_error, error_size);
@@ -258,13 +263,14 @@ delete_data_from_android_keystore(
     goto done;
   }
 
+  jstring jName = (*env)->NewStringUTF(env, name ? name : "mnemonic");
   jstring jTitle = title ? (*env)->NewStringUTF(env, title) : NULL;
   jstring jSubtitle = subtitle ? (*env)->NewStringUTF(env, subtitle) : NULL;
   jstring jDescription = description ? (*env)->NewStringUTF(env, description) : NULL;
   jstring jCancel = cancel ? (*env)->NewStringUTF(env, cancel) : NULL;
 
   (*env)->CallStaticVoidMethod(
-    env, helperClass, mid, (jlong) 60L,
+    env, helperClass, mid, jName, (jlong) 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel, (jboolean) preserve_key
   );
@@ -297,6 +303,7 @@ release_and_done:
   if (jDescription) (*env)->DeleteLocalRef(env, jDescription);
   if (jSubtitle) (*env)->DeleteLocalRef(env, jSubtitle);
   if (jTitle) (*env)->DeleteLocalRef(env, jTitle);
+  if (jName) (*env)->DeleteLocalRef(env, jName);
 
 done:
   (*javaVM)->DetachCurrentThread(javaVM);
@@ -307,7 +314,6 @@ int
 get_data_from_android_keystore(
   char *out_data, size_t *data_size, const char *name, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, char *out_error, size_t *error_size
 ) {
-  (void) name;
   ensure_javavm_initialized();
   if (javaVM == NULL) {
     if (out_error && error_size) safe_copy_string("JavaVM not initialized", out_error, error_size);
@@ -331,7 +337,7 @@ get_data_from_android_keystore(
   }
 
   jmethodID mid = (*env)->GetStaticMethodID(
-    env, helperClass, "getDecryptedTextNative", "(JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+    env, helperClass, "getDecryptedTextNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
   );
   if (!mid) {
     if (out_error && error_size) safe_copy_string("getDecryptedTextNative not found", out_error, error_size);
@@ -341,13 +347,14 @@ get_data_from_android_keystore(
     goto done;
   }
 
+  jstring jName = (*env)->NewStringUTF(env, name ? name : "mnemonic");
   jstring jTitle = title ? (*env)->NewStringUTF(env, title) : NULL;
   jstring jSubtitle = subtitle ? (*env)->NewStringUTF(env, subtitle) : NULL;
   jstring jDescription = description ? (*env)->NewStringUTF(env, description) : NULL;
   jstring jCancel = cancel ? (*env)->NewStringUTF(env, cancel) : NULL;
 
   jstring jResult = (jstring) (*env)->CallStaticObjectMethod(
-    env, helperClass, mid, (jlong) 60L,
+    env, helperClass, mid, jName, (jlong) 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel
   );
@@ -403,6 +410,7 @@ release_and_done:
   if (jDescription) (*env)->DeleteLocalRef(env, jDescription);
   if (jSubtitle) (*env)->DeleteLocalRef(env, jSubtitle);
   if (jTitle) (*env)->DeleteLocalRef(env, jTitle);
+  if (jName) (*env)->DeleteLocalRef(env, jName);
 
 done:
   (*javaVM)->DetachCurrentThread(javaVM);

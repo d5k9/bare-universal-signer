@@ -94,16 +94,16 @@ Key changes:
 
 ### Task 6: Android — namespace SharedPreferences keys by `name`
 
-- [ ] In `SecureStorage.kt`: change constructor to accept `entryName: String`
-- [ ] Derive keys as `"encrypted_text_$entryName"` and `"encryption_iv_$entryName"`
-- [ ] Keep `KEY_ALIAS`, `PREFS_NAME`, `TRANSFORMATION`, `GCM_TAG_LENGTH` as shared constants
-- [ ] In `SecureDataHelper.kt`: add `name` parameter to `saveEncryptedTextNative`, `getDecryptedTextNative`, `deleteEncryptedTextNative`
-- [ ] In `SecureDataHelper.kt`: create `SecureStorage` instances per name (cache in a map keyed by name)
-- [ ] In `SecureDataHelper.kt`: update sync methods to accept and forward `name`
-- [ ] In `binding_android.c`: pass `name` through JNI as `jstring` to Kotlin static methods
-- [ ] Update JNI method signatures accordingly
-- [ ] Run `./build-android-lib.sh` — must compile
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] In `SecureStorage.kt`: change constructor to accept `entryName: String`
+- [x] Derive keys as `"encrypted_text_$entryName"` and `"encryption_iv_$entryName"`
+- [x] Keep `KEY_ALIAS`, `PREFS_NAME`, `TRANSFORMATION`, `GCM_TAG_LENGTH` as shared constants
+- [x] In `SecureDataHelper.kt`: add `name` parameter to `saveEncryptedTextNative`, `getDecryptedTextNative`, `deleteEncryptedTextNative`
+- [x] In `SecureDataHelper.kt`: create `SecureStorage` instances per name (cache in a map keyed by name)
+- [x] In `SecureDataHelper.kt`: update sync methods to accept and forward `name`
+- [x] In `binding_android.c`: pass `name` through JNI as `jstring` to Kotlin static methods
+- [x] Update JNI method signatures accordingly
+- [x] Run `./build-android-lib.sh` — must compile
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 7: Update existing JS functions to pass `name`
 
