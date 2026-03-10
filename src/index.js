@@ -106,6 +106,7 @@ export async function createMnemonic ({
   wordCount = 12,
   returnMnemonic = false,
   storeMnemonic = true,
+  name = 'mnemonic',
   opts = {}
 } = {}) {
   const strengthMap = {
@@ -125,7 +126,7 @@ export async function createMnemonic ({
 
   if (storeMnemonic) {
     const mnemonicBytes = Buffer.from(mnemonic, 'utf8')
-    await binding.storeData(mnemonicBytes.buffer, mnemonicBytes.byteOffset, mnemonicBytes.byteLength, opts)
+    await binding.storeData(mnemonicBytes.buffer, mnemonicBytes.byteOffset, mnemonicBytes.byteLength, { ...opts, name })
   }
 
   if (returnMnemonic) {
@@ -140,8 +141,8 @@ export async function createMnemonic ({
  * @param {Object} options - Options
  * @returns {Promise<void>}
  */
-export function deleteMnemonic ({ opts = {} } = {}) {
-  return binding.deleteData(opts)
+export function deleteMnemonic ({ name = 'mnemonic', opts = {} } = {}) {
+  return binding.deleteData({ ...opts, name })
 }
 
 /**
@@ -149,8 +150,8 @@ export function deleteMnemonic ({ opts = {} } = {}) {
  * @param {Object} options - Options
  * @returns {Promise<Uint8Array>}
  */
-export function readMnemonic ({ opts = {} } = {}) {
-  return binding.readData(opts)
+export function readMnemonic ({ name = 'mnemonic', opts = {} } = {}) {
+  return binding.readData({ ...opts, name })
     .then(arrayBuffer => new Uint8Array(arrayBuffer))
 }
 
@@ -161,6 +162,7 @@ export function readMnemonic ({ opts = {} } = {}) {
  */
 export function importMnemonic ({
   mnemonic,
+  name = 'mnemonic',
   validate = true,
   opts = {}
 } = {}) {
@@ -175,7 +177,7 @@ export function importMnemonic ({
     }
   }
 
-  return binding.storeData(mnemonic.buffer, mnemonic.byteOffset, mnemonic.byteLength, opts)
+  return binding.storeData(mnemonic.buffer, mnemonic.byteOffset, mnemonic.byteLength, { ...opts, name })
 }
 
 /**

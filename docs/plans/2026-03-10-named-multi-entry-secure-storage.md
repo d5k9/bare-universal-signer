@@ -107,11 +107,11 @@ Key changes:
 
 ### Task 7: Update existing JS functions to pass `name`
 
-- [ ] Update `createMnemonic` to accept `name = 'mnemonic'` and merge into opts for binding call
-- [ ] Update `importMnemonic` to accept `name = 'mnemonic'` and merge into opts
-- [ ] Update `readMnemonic` to accept `name = 'mnemonic'` and merge into opts
-- [ ] Update `deleteMnemonic` to accept `name = 'mnemonic'` and merge into opts
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] Update `createMnemonic` to accept `name = 'mnemonic'` and merge into opts for binding call
+- [x] Update `importMnemonic` to accept `name = 'mnemonic'` and merge into opts
+- [x] Update `readMnemonic` to accept `name = 'mnemonic'` and merge into opts
+- [x] Update `deleteMnemonic` to accept `name = 'mnemonic'` and merge into opts
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 8: Add private key JS functions
 
