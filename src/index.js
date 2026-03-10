@@ -12,6 +12,13 @@ import { HDKey as HDKeyEd25519 } from 'micro-key-producer/slip10.js'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { ed25519 } from '@noble/curves/ed25519.js'
 
+function decodeHexPrivateKey (hex) {
+  if (typeof hex !== 'string' || hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) {
+    throw new Error('Stored private key has invalid hex encoding')
+  }
+  return new Uint8Array(Buffer.from(hex, 'hex'))
+}
+
 /**
  * @typedef {Object} SignOptions
  * @property {string|Uint8Array} [mnemonic] - When secretType is 'mnemonic': BIP39 phrase.
@@ -52,7 +59,7 @@ export async function sign ({
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
       const hex = Buffer.from(await binding.readData({ ...opts, name })).toString('utf8')
-      privateKey = new Uint8Array(Buffer.from(hex, 'hex'))
+      privateKey = decodeHexPrivateKey(hex)
     }
     if (curve === 'ed25519') {
       return ed25519.sign(data, privateKey)
@@ -102,7 +109,7 @@ export async function getPublicKey ({
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
       const hex = Buffer.from(await binding.readData({ ...opts, name })).toString('utf8')
-      privateKey = new Uint8Array(Buffer.from(hex, 'hex'))
+      privateKey = decodeHexPrivateKey(hex)
     }
     if (curve === 'ed25519') {
       return ed25519.getPublicKey(privateKey)
@@ -244,7 +251,7 @@ export function readPrivateKey ({ name = 'private_key', opts = {} } = {}) {
   return binding.readData({ ...opts, name })
     .then(arrayBuffer => {
       const hex = Buffer.from(arrayBuffer).toString('utf8')
-      return new Uint8Array(Buffer.from(hex, 'hex'))
+      return decodeHexPrivateKey(hex)
     })
 }
 
@@ -286,7 +293,7 @@ export class Signer {
       const bytes = await binding.readData({ ...this._opts, name: this._name })
       if (this._secretType === 'privateKey') {
         const hex = Buffer.from(bytes).toString('utf8')
-        this._mnemonic = Buffer.from(hex, 'hex')
+        this._mnemonic = Buffer.from(decodeHexPrivateKey(hex))
       } else {
         this._mnemonic = Buffer.from(bytes)
       }

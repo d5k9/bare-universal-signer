@@ -168,7 +168,7 @@ store_data_in_android_keystore(
     goto done;
   }
 
-  jName = (*env)->NewStringUTF(env, name ? name : "mnemonic");
+  jName = (*env)->NewStringUTF(env, (name && *name) ? name : "mnemonic");
   if (!jName) {
     if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(name) failed", out_error, error_size);
     goto done;
@@ -263,7 +263,7 @@ delete_data_from_android_keystore(
     goto done;
   }
 
-  jstring jName = (*env)->NewStringUTF(env, name ? name : "mnemonic");
+  jstring jName = (*env)->NewStringUTF(env, (name && *name) ? name : "mnemonic");
   jstring jTitle = title ? (*env)->NewStringUTF(env, title) : NULL;
   jstring jSubtitle = subtitle ? (*env)->NewStringUTF(env, subtitle) : NULL;
   jstring jDescription = description ? (*env)->NewStringUTF(env, description) : NULL;
@@ -347,7 +347,7 @@ get_data_from_android_keystore(
     goto done;
   }
 
-  jstring jName = (*env)->NewStringUTF(env, name ? name : "mnemonic");
+  jstring jName = (*env)->NewStringUTF(env, (name && *name) ? name : "mnemonic");
   jstring jTitle = title ? (*env)->NewStringUTF(env, title) : NULL;
   jstring jSubtitle = subtitle ? (*env)->NewStringUTF(env, subtitle) : NULL;
   jstring jDescription = description ? (*env)->NewStringUTF(env, description) : NULL;
