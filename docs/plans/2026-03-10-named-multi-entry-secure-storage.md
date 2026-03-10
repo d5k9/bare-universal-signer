@@ -125,14 +125,14 @@ Key changes:
 
 ### Task 9: Add `secretType` parameter to sign/getPublicKey
 
-- [ ] Update `sign()` to accept `name = 'mnemonic'` and `secretType = 'mnemonic'`
+- [x] Update `sign()` to accept `name = 'mnemonic'` and `secretType = 'mnemonic'`
   - When `secretType === 'mnemonic'` (default): current behavior. If `mnemonic` param provided, use it as mnemonic string; otherwise read from storage by `name`. Then BIP39 → seed → HD derive → sign.
   - When `secretType === 'privateKey'`: the `mnemonic` parameter is reinterpreted as raw private key bytes (`Uint8Array`). If provided, use directly; if not, read from storage by `name`. Use as private key for the specified curve. `password` and `path` are ignored.
-- [ ] Update `getPublicKey()` with same `name` and `secretType` parameters
+- [x] Update `getPublicKey()` with same `name` and `secretType` parameters
   - When `secretType === 'privateKey'`: compute public key directly from raw private key bytes
-- [ ] Add JSDoc documenting that when `secretType === 'privateKey'`, the `mnemonic` parameter holds raw private key bytes (if set, used directly; if omitted, read from secure storage)
-- [ ] Update `Signer` class to accept `name` and `secretType` in constructor, forward in all operations
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] Add JSDoc documenting that when `secretType === 'privateKey'`, the `mnemonic` parameter holds raw private key bytes (if set, used directly; if omitted, read from secure storage)
+- [x] Update `Signer` class to accept `name` and `secretType` in constructor, forward in all operations
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 10: Update TypeScript declarations
 

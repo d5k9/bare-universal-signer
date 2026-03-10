@@ -1,5 +1,7 @@
 import test from 'brittle'
 import { createMnemonic, sign, getPublicKey, importMnemonic, importPrivateKey, readPrivateKey, deletePrivateKey, Signer } from './src/index.js'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { ed25519 } from '@noble/curves/ed25519.js'
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
@@ -183,4 +185,106 @@ test('Signer - autoLockMs 0 disables auto-lock', (t) => {
   s._resetAutoLockTimer()
 
   t.is(s._autoLockTimer, null)
+})
+
+test('sign with secretType privateKey - secp256k1', async (t) => {
+  const privateKey = secp256k1.utils.randomSecretKey()
+  const data = Buffer.from('test message to sign')
+  const sig = await sign({
+    mnemonic: privateKey,
+    curve: 'secp256k1',
+    secretType: 'privateKey',
+    data
+  })
+  t.ok(sig instanceof Uint8Array)
+  t.is(sig.length, 65)
+})
+
+test('sign with secretType privateKey - ed25519', async (t) => {
+  const privateKey = ed25519.utils.randomSecretKey()
+  const data = Buffer.from('test message to sign')
+  const sig = await sign({
+    mnemonic: privateKey,
+    curve: 'ed25519',
+    secretType: 'privateKey',
+    data
+  })
+  t.is(sig.length, 64)
+})
+
+test('getPublicKey with secretType privateKey - secp256k1', async (t) => {
+  const privateKey = secp256k1.utils.randomSecretKey()
+  const pubKey = await getPublicKey({
+    mnemonic: privateKey,
+    curve: 'secp256k1',
+    secretType: 'privateKey'
+  })
+  const expected = secp256k1.getPublicKey(privateKey, true)
+  t.alike(pubKey, expected)
+})
+
+test('getPublicKey with secretType privateKey - ed25519', async (t) => {
+  const privateKey = ed25519.utils.randomSecretKey()
+  const pubKey = await getPublicKey({
+    mnemonic: privateKey,
+    curve: 'ed25519',
+    secretType: 'privateKey'
+  })
+  const expected = ed25519.getPublicKey(privateKey)
+  t.alike(pubKey, expected)
+})
+
+test('sign with secretType privateKey verifies correctly - secp256k1', async (t) => {
+  const privateKey = secp256k1.utils.randomSecretKey()
+  const data = Buffer.from('verify this message')
+  const sig = await sign({
+    mnemonic: privateKey,
+    curve: 'secp256k1',
+    secretType: 'privateKey',
+    data
+  })
+  const pubKey = await getPublicKey({
+    mnemonic: privateKey,
+    curve: 'secp256k1',
+    secretType: 'privateKey'
+  })
+  // Recovery byte is first; compact r,s is bytes 1-64
+  // prehash: false must match what sign() uses
+  const valid = secp256k1.verify(sig.subarray(1, 65), data, pubKey, { prehash: false })
+  t.ok(valid)
+})
+
+test('sign with secretType privateKey verifies correctly - ed25519', async (t) => {
+  const privateKey = ed25519.utils.randomSecretKey()
+  const data = Buffer.from('verify this message')
+  const sig = await sign({
+    mnemonic: privateKey,
+    curve: 'ed25519',
+    secretType: 'privateKey',
+    data
+  })
+  const pubKey = await getPublicKey({
+    mnemonic: privateKey,
+    curve: 'ed25519',
+    secretType: 'privateKey'
+  })
+  const valid = ed25519.verify(sig, data, pubKey)
+  t.ok(valid)
+})
+
+test('Signer with secretType privateKey - sign and getPublicKey', async (t) => {
+  const privateKey = secp256k1.utils.randomSecretKey()
+  const s = new Signer({ secretType: 'privateKey' })
+  s._mnemonic = Buffer.from(privateKey)
+
+  const data = Buffer.from('signer test message')
+  const sig = await s.sign({ curve: 'secp256k1', data })
+  t.ok(sig instanceof Uint8Array)
+  t.is(sig.length, 65)
+
+  const pubKey = await s.getPublicKey({ curve: 'secp256k1' })
+  const expected = secp256k1.getPublicKey(privateKey, true)
+  t.alike(pubKey, expected)
+
+  s.lock()
 })

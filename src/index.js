@@ -14,11 +14,15 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 
 /**
  * @typedef {Object} SignOptions
- * @property {string} [mnemonic] - Mnemonic phrase (if undefined, read from keychain)
- * @property {string} [password=''] - BIP39 passphrase
- * @property {string} [path="m/44'/60'/0'/0/0"] - Derivation path
+ * @property {string|Uint8Array} [mnemonic] - When secretType is 'mnemonic': BIP39 phrase.
+ *   When secretType is 'privateKey': raw private key bytes (Uint8Array).
+ *   If omitted, read from secure storage by name.
+ * @property {string} [password=''] - BIP39 passphrase (ignored when secretType is 'privateKey')
+ * @property {string} [path="m/44'/60'/0'/0/0"] - Derivation path (ignored when secretType is 'privateKey')
  * @property {'secp256k1'|'ed25519'} [curve='secp256k1'] - Curve to use
  * @property {Uint8Array} data - Data to sign
+ * @property {string} [name='mnemonic'] - Storage entry name
+ * @property {'mnemonic'|'privateKey'} [secretType='mnemonic'] - Secret type
  * @property {KeychainOptions} [opts={}] - Keychain options
  */
 
@@ -41,10 +45,26 @@ export async function sign ({
   path = "m/44'/60'/0'/0/0",
   curve = 'secp256k1',
   data,
+  name = 'mnemonic',
+  secretType = 'mnemonic',
   opts = {}
 } = {}) {
+  if (secretType === 'privateKey') {
+    let privateKey = mnemonic
+    if (typeof privateKey === 'undefined') {
+      privateKey = new Uint8Array(await binding.readData({ ...opts, name }))
+    }
+    if (curve === 'ed25519') {
+      return ed25519.sign(data, privateKey)
+    } else if (curve === 'secp256k1') {
+      return secp256k1.sign(data, privateKey, { format: 'recovered', prehash: false })
+    } else {
+      throw new Error(`Unsupported curve: ${curve}`)
+    }
+  }
+
   if (typeof mnemonic === 'undefined') {
-    const mnemonicBytes = await binding.readData(opts)
+    const mnemonicBytes = await binding.readData({ ...opts, name })
     mnemonic = Buffer.from(mnemonicBytes).toString('utf8')
   }
 
@@ -52,15 +72,13 @@ export async function sign ({
   if (curve === 'ed25519') {
     const masterKey = HDKeyEd25519.fromMasterSeed(seed)
     const childKey = masterKey.derive(path)
-    const signature = ed25519.sign(data, childKey.privateKey)
-    return signature
+    return ed25519.sign(data, childKey.privateKey)
   } else if (curve === 'secp256k1') {
     const masterKey = HDKey.fromMasterSeed(seed)
     const childKey = masterKey.derive(path)
     // prehash: false is CRITICAL - we receive already-hashed data (keccak256 for ETH, sha256 for BTC)
     // Without this, @noble/curves will sha256 hash it again, producing wrong signatures
-    const signature = secp256k1.sign(data, childKey.privateKey, { format: 'recovered', prehash: false })
-    return signature
+    return secp256k1.sign(data, childKey.privateKey, { format: 'recovered', prehash: false })
   } else {
     throw new Error(`Unsupported curve: ${curve}`)
   }
@@ -76,10 +94,26 @@ export async function getPublicKey ({
   password = '',
   path = "m/44'/60'/0'/0/0",
   curve = 'secp256k1',
+  name = 'mnemonic',
+  secretType = 'mnemonic',
   opts = {}
 } = {}) {
+  if (secretType === 'privateKey') {
+    let privateKey = mnemonic
+    if (typeof privateKey === 'undefined') {
+      privateKey = new Uint8Array(await binding.readData({ ...opts, name }))
+    }
+    if (curve === 'ed25519') {
+      return ed25519.getPublicKey(privateKey)
+    } else if (curve === 'secp256k1') {
+      return secp256k1.getPublicKey(privateKey, true)
+    } else {
+      throw new Error(`Unsupported curve: ${curve}`)
+    }
+  }
+
   if (typeof mnemonic === 'undefined') {
-    const mnemonicBytes = await binding.readData(opts)
+    const mnemonicBytes = await binding.readData({ ...opts, name })
     mnemonic = Buffer.from(mnemonicBytes).toString('utf8')
   }
 
@@ -227,9 +261,13 @@ export class Signer {
    */
   constructor ({
     autoLockMs = 30000,
+    name = 'mnemonic',
+    secretType = 'mnemonic',
     opts = {}
   } = {}) {
     this._autoLockMs = autoLockMs
+    this._name = name
+    this._secretType = secretType
     this._opts = opts
     this._mnemonic = null
     this._autoLockTimer = null
@@ -238,8 +276,8 @@ export class Signer {
   /** @private */
   async _ensureUnlocked () {
     if (!this._mnemonic) {
-      const mnemonicBytes = await binding.readData(this._opts)
-      this._mnemonic = Buffer.from(mnemonicBytes)
+      const bytes = await binding.readData({ ...this._opts, name: this._name })
+      this._mnemonic = Buffer.from(bytes)
     }
     this._resetAutoLockTimer()
   }
@@ -299,6 +337,17 @@ export class Signer {
   } = {}) {
     await this._ensureUnlocked()
 
+    if (this._secretType === 'privateKey') {
+      const privateKey = new Uint8Array(this._mnemonic)
+      if (curve === 'ed25519') {
+        return ed25519.sign(data, privateKey)
+      } else if (curve === 'secp256k1') {
+        return secp256k1.sign(data, privateKey, { format: 'recovered', prehash: false })
+      } else {
+        throw new Error(`Unsupported curve: ${curve}`)
+      }
+    }
+
     const seed = mnemonicToSeedSync(this._mnemonic.toString('utf8'), password)
     if (curve === 'ed25519') {
       const masterKey = HDKeyEd25519.fromMasterSeed(seed)
@@ -325,6 +374,17 @@ export class Signer {
     curve = 'secp256k1'
   } = {}) {
     await this._ensureUnlocked()
+
+    if (this._secretType === 'privateKey') {
+      const privateKey = new Uint8Array(this._mnemonic)
+      if (curve === 'ed25519') {
+        return ed25519.getPublicKey(privateKey)
+      } else if (curve === 'secp256k1') {
+        return secp256k1.getPublicKey(privateKey, true)
+      } else {
+        throw new Error(`Unsupported curve: ${curve}`)
+      }
+    }
 
     const seed = mnemonicToSeedSync(this._mnemonic.toString('utf8'), password)
     if (curve === 'ed25519') {
