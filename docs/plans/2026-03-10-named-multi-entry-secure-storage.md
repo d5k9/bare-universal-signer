@@ -60,12 +60,12 @@ Key changes:
 
 ### Task 2: Rename C binding exports from mnemonic to data
 
-- [ ] Rename exported JS names in `bare_signer_exports()`: `"storeMnemonic"` → `"storeData"`, `"readMnemonic"` → `"readData"`, `"deleteMnemonic"` → `"deleteData"`
-- [ ] Rename C entry-point functions: `bare_signer_store_mnemonic` → `bare_signer_store_data`, etc.
-- [ ] Rename work context types: `bare_signer_store_mnemonic_work_context_t` → `bare_signer_store_data_work_context_t`, etc.
-- [ ] Rename async worker functions (`_async_do`, `_async_done`) accordingly
-- [ ] Update `src/index.js` to call `binding.storeData`, `binding.readData`, `binding.deleteData`
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] Rename exported JS names in `bare_signer_exports()`: `"storeMnemonic"` → `"storeData"`, `"readMnemonic"` → `"readData"`, `"deleteMnemonic"` → `"deleteData"`
+- [x] Rename C entry-point functions: `bare_signer_store_mnemonic` → `bare_signer_store_data`, etc.
+- [x] Rename work context types: `bare_signer_store_mnemonic_work_context_t` → `bare_signer_store_data_work_context_t`, etc.
+- [x] Rename async worker functions (`_async_do`, `_async_done`) accordingly
+- [x] Update `src/index.js` to call `binding.storeData`, `binding.readData`, `binding.deleteData`
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 3: Rename internal platform-level C functions
 

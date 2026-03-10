@@ -361,11 +361,11 @@ typedef struct {
   js_deferred_t *deferred;
   bare_signer_biometric_opts_t* opts;
   char* error_msg;
-} bare_signer_delete_mnemonic_work_context_t;
+} bare_signer_delete_data_work_context_t;
 
 static void
-bare_signer_delete_mnemonic_async_do(uv_work_t *req) {
-  bare_signer_delete_mnemonic_work_context_t *ctx = (bare_signer_delete_mnemonic_work_context_t *) req->data;
+bare_signer_delete_data_async_do(uv_work_t *req) {
+  bare_signer_delete_data_work_context_t *ctx = (bare_signer_delete_data_work_context_t *) req->data;
 
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   size_t error_len = bare_signer_MAX_ERROR_LEN;
@@ -377,9 +377,9 @@ bare_signer_delete_mnemonic_async_do(uv_work_t *req) {
 }
 
 static void
-bare_signer_delete_mnemonic_async_done(uv_work_t *req, int status) {
+bare_signer_delete_data_async_done(uv_work_t *req, int status) {
   int e;
-  bare_signer_delete_mnemonic_work_context_t *ctx = (bare_signer_delete_mnemonic_work_context_t *) req->data;
+  bare_signer_delete_data_work_context_t *ctx = (bare_signer_delete_data_work_context_t *) req->data;
 
   js_handle_scope_t *scope;
   e = js_open_handle_scope(ctx->env, &scope);
@@ -420,7 +420,7 @@ cleanup:
 }
 
 static js_value_t *
-bare_signer_delete_mnemonic(js_env_t *env, js_callback_info_t *info) {
+bare_signer_delete_data(js_env_t *env, js_callback_info_t *info) {
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   char error_msg2[bare_signer_MAX_ERROR_LEN] = {0};
   bare_signer_error_t error = {
@@ -462,7 +462,7 @@ bare_signer_delete_mnemonic(js_env_t *env, js_callback_info_t *info) {
     goto cleanup;
   }
 
-  bare_signer_delete_mnemonic_work_context_t *ctx = calloc(1, sizeof(bare_signer_delete_mnemonic_work_context_t));
+  bare_signer_delete_data_work_context_t *ctx = calloc(1, sizeof(bare_signer_delete_data_work_context_t));
   assert(ctx != NULL);
   ctx->work.data = ctx;
   ctx->env = env;
@@ -474,7 +474,7 @@ bare_signer_delete_mnemonic(js_env_t *env, js_callback_info_t *info) {
   e = js_get_env_loop(env, &loop);
   assert(e == 0);
 
-  e = uv_queue_work(loop, &ctx->work, bare_signer_delete_mnemonic_async_do, bare_signer_delete_mnemonic_async_done);
+  e = uv_queue_work(loop, &ctx->work, bare_signer_delete_data_async_do, bare_signer_delete_data_async_done);
   assert(e == 0);
 
 cleanup:
@@ -491,11 +491,11 @@ typedef struct {
   bare_signer_biometric_opts_t* opts;
   char mnemonic[bare_signer_MNEMONIC_LEN];
   char* error_msg;
-} bare_signer_read_mnemonic_work_context_t;
+} bare_signer_read_data_work_context_t;
 
 static void
-bare_signer_read_mnemonic_async_do(uv_work_t *req) {
-  bare_signer_read_mnemonic_work_context_t *ctx = (bare_signer_read_mnemonic_work_context_t *) req->data;
+bare_signer_read_data_async_do(uv_work_t *req) {
+  bare_signer_read_data_work_context_t *ctx = (bare_signer_read_data_work_context_t *) req->data;
 
   size_t mnemonic_len = bare_signer_MNEMONIC_LEN;
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
@@ -508,9 +508,9 @@ bare_signer_read_mnemonic_async_do(uv_work_t *req) {
 }
 
 static void
-bare_signer_read_mnemonic_async_done(uv_work_t *req, int status) {
+bare_signer_read_data_async_done(uv_work_t *req, int status) {
   int e;
-  bare_signer_read_mnemonic_work_context_t *ctx = (bare_signer_read_mnemonic_work_context_t *) req->data;
+  bare_signer_read_data_work_context_t *ctx = (bare_signer_read_data_work_context_t *) req->data;
 
   js_handle_scope_t *scope;
   e = js_open_handle_scope(ctx->env, &scope);
@@ -556,7 +556,7 @@ cleanup:
 }
 
 static js_value_t *
-bare_signer_read_mnemonic(js_env_t *env, js_callback_info_t *info) {
+bare_signer_read_data(js_env_t *env, js_callback_info_t *info) {
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   char error_msg2[bare_signer_MAX_ERROR_LEN] = {0};
   bare_signer_error_t error = {
@@ -598,7 +598,7 @@ bare_signer_read_mnemonic(js_env_t *env, js_callback_info_t *info) {
     goto cleanup;
   }
 
-  bare_signer_read_mnemonic_work_context_t *ctx = calloc(1, sizeof(bare_signer_read_mnemonic_work_context_t));
+  bare_signer_read_data_work_context_t *ctx = calloc(1, sizeof(bare_signer_read_data_work_context_t));
   assert(ctx != NULL);
   ctx->work.data = ctx;
   ctx->env = env;
@@ -610,7 +610,7 @@ bare_signer_read_mnemonic(js_env_t *env, js_callback_info_t *info) {
   e = js_get_env_loop(env, &loop);
   assert(e == 0);
 
-  e = uv_queue_work(loop, &ctx->work, bare_signer_read_mnemonic_async_do, bare_signer_read_mnemonic_async_done);
+  e = uv_queue_work(loop, &ctx->work, bare_signer_read_data_async_do, bare_signer_read_data_async_done);
   assert(e == 0);
 
 cleanup:
@@ -627,11 +627,11 @@ typedef struct {
   bare_signer_biometric_opts_t* opts;
   char mnemonic[bare_signer_MNEMONIC_LEN];
   char* error_msg;
-} bare_signer_store_mnemonic_work_context_t;
+} bare_signer_store_data_work_context_t;
 
 static void
-bare_signer_store_mnemonic_async_do(uv_work_t *req) {
-  bare_signer_store_mnemonic_work_context_t *ctx = (bare_signer_store_mnemonic_work_context_t *) req->data;
+bare_signer_store_data_async_do(uv_work_t *req) {
+  bare_signer_store_data_work_context_t *ctx = (bare_signer_store_data_work_context_t *) req->data;
 
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   size_t error_len = bare_signer_MAX_ERROR_LEN;
@@ -643,9 +643,9 @@ bare_signer_store_mnemonic_async_do(uv_work_t *req) {
 }
 
 static void
-bare_signer_store_mnemonic_async_done(uv_work_t *req, int status) {
+bare_signer_store_data_async_done(uv_work_t *req, int status) {
   int e;
-  bare_signer_store_mnemonic_work_context_t *ctx = (bare_signer_store_mnemonic_work_context_t *) req->data;
+  bare_signer_store_data_work_context_t *ctx = (bare_signer_store_data_work_context_t *) req->data;
 
   js_handle_scope_t *scope;
   e = js_open_handle_scope(ctx->env, &scope);
@@ -688,7 +688,7 @@ cleanup:
 }
 
 static js_value_t *
-bare_signer_store_mnemonic(js_env_t *env, js_callback_info_t *info) {
+bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   char error_msg2[bare_signer_MAX_ERROR_LEN] = {0};
   bare_signer_error_t error = {
@@ -783,7 +783,7 @@ bare_signer_store_mnemonic(js_env_t *env, js_callback_info_t *info) {
     goto cleanup;
   }
 
-  bare_signer_store_mnemonic_work_context_t *ctx = calloc(1, sizeof(bare_signer_store_mnemonic_work_context_t));
+  bare_signer_store_data_work_context_t *ctx = calloc(1, sizeof(bare_signer_store_data_work_context_t));
   assert(ctx != NULL);
   ctx->work.data = ctx;
   ctx->env = env;
@@ -797,7 +797,7 @@ bare_signer_store_mnemonic(js_env_t *env, js_callback_info_t *info) {
   e = js_get_env_loop(env, &loop);
   assert(e == 0);
 
-  e = uv_queue_work(loop, &ctx->work, bare_signer_store_mnemonic_async_do, bare_signer_store_mnemonic_async_done);
+  e = uv_queue_work(loop, &ctx->work, bare_signer_store_data_async_do, bare_signer_store_data_async_done);
   assert(e == 0);
 
 cleanup:
@@ -820,9 +820,9 @@ bare_signer_exports(js_env_t *env, js_value_t *exports) {
     assert(err == 0); \
   }
 
-  V("storeMnemonic", bare_signer_store_mnemonic)
-  V("deleteMnemonic", bare_signer_delete_mnemonic)
-  V("readMnemonic", bare_signer_read_mnemonic)
+  V("storeData", bare_signer_store_data)
+  V("deleteData", bare_signer_delete_data)
+  V("readData", bare_signer_read_data)
 #undef V
 
   return exports;

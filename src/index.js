@@ -44,7 +44,7 @@ export async function sign ({
   opts = {}
 } = {}) {
   if (typeof mnemonic === 'undefined') {
-    const mnemonicBytes = await binding.readMnemonic(opts)
+    const mnemonicBytes = await binding.readData(opts)
     mnemonic = Buffer.from(mnemonicBytes).toString('utf8')
   }
 
@@ -79,7 +79,7 @@ export async function getPublicKey ({
   opts = {}
 } = {}) {
   if (typeof mnemonic === 'undefined') {
-    const mnemonicBytes = await binding.readMnemonic(opts)
+    const mnemonicBytes = await binding.readData(opts)
     mnemonic = Buffer.from(mnemonicBytes).toString('utf8')
   }
 
@@ -125,7 +125,7 @@ export async function createMnemonic ({
 
   if (storeMnemonic) {
     const mnemonicBytes = Buffer.from(mnemonic, 'utf8')
-    await binding.storeMnemonic(mnemonicBytes.buffer, mnemonicBytes.byteOffset, mnemonicBytes.byteLength, opts)
+    await binding.storeData(mnemonicBytes.buffer, mnemonicBytes.byteOffset, mnemonicBytes.byteLength, opts)
   }
 
   if (returnMnemonic) {
@@ -141,7 +141,7 @@ export async function createMnemonic ({
  * @returns {Promise<void>}
  */
 export function deleteMnemonic ({ opts = {} } = {}) {
-  return binding.deleteMnemonic(opts)
+  return binding.deleteData(opts)
 }
 
 /**
@@ -150,7 +150,7 @@ export function deleteMnemonic ({ opts = {} } = {}) {
  * @returns {Promise<Uint8Array>}
  */
 export function readMnemonic ({ opts = {} } = {}) {
-  return binding.readMnemonic(opts)
+  return binding.readData(opts)
     .then(arrayBuffer => new Uint8Array(arrayBuffer))
 }
 
@@ -175,7 +175,7 @@ export function importMnemonic ({
     }
   }
 
-  return binding.storeMnemonic(mnemonic.buffer, mnemonic.byteOffset, mnemonic.byteLength, opts)
+  return binding.storeData(mnemonic.buffer, mnemonic.byteOffset, mnemonic.byteLength, opts)
 }
 
 /**
@@ -200,7 +200,7 @@ export class Signer {
   /** @private */
   async _ensureUnlocked () {
     if (!this._mnemonic) {
-      const mnemonicBytes = await binding.readMnemonic(this._opts)
+      const mnemonicBytes = await binding.readData(this._opts)
       this._mnemonic = Buffer.from(mnemonicBytes)
     }
     this._resetAutoLockTimer()
