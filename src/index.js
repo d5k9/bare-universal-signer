@@ -51,7 +51,8 @@ export async function sign ({
   if (secretType === 'privateKey') {
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
-      privateKey = new Uint8Array(await binding.readData({ ...opts, name }))
+      const hex = Buffer.from(await binding.readData({ ...opts, name })).toString('utf8')
+      privateKey = new Uint8Array(Buffer.from(hex, 'hex'))
     }
     if (curve === 'ed25519') {
       return ed25519.sign(data, privateKey)
@@ -100,7 +101,8 @@ export async function getPublicKey ({
   if (secretType === 'privateKey') {
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
-      privateKey = new Uint8Array(await binding.readData({ ...opts, name }))
+      const hex = Buffer.from(await binding.readData({ ...opts, name })).toString('utf8')
+      privateKey = new Uint8Array(Buffer.from(hex, 'hex'))
     }
     if (curve === 'ed25519') {
       return ed25519.getPublicKey(privateKey)
@@ -227,7 +229,10 @@ export function importPrivateKey ({
     return Promise.reject(new Error('privateKey must be a Uint8Array'))
   }
 
-  return binding.storeData(privateKey.buffer, privateKey.byteOffset, privateKey.byteLength, { ...opts, name })
+  // Hex-encode to avoid null-byte truncation in the C string pipeline
+  const hex = Buffer.from(privateKey).toString('hex')
+  const hexBytes = Buffer.from(hex, 'utf8')
+  return binding.storeData(hexBytes.buffer, hexBytes.byteOffset, hexBytes.byteLength, { ...opts, name })
 }
 
 /**
@@ -237,7 +242,10 @@ export function importPrivateKey ({
  */
 export function readPrivateKey ({ name = 'private_key', opts = {} } = {}) {
   return binding.readData({ ...opts, name })
-    .then(arrayBuffer => new Uint8Array(arrayBuffer))
+    .then(arrayBuffer => {
+      const hex = Buffer.from(arrayBuffer).toString('utf8')
+      return new Uint8Array(Buffer.from(hex, 'hex'))
+    })
 }
 
 /**
@@ -276,7 +284,12 @@ export class Signer {
   async _ensureUnlocked () {
     if (!this._mnemonic) {
       const bytes = await binding.readData({ ...this._opts, name: this._name })
-      this._mnemonic = Buffer.from(bytes)
+      if (this._secretType === 'privateKey') {
+        const hex = Buffer.from(bytes).toString('utf8')
+        this._mnemonic = Buffer.from(hex, 'hex')
+      } else {
+        this._mnemonic = Buffer.from(bytes)
+      }
     }
     this._resetAutoLockTimer()
   }

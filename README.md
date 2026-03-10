@@ -1,15 +1,17 @@
 # bare-signer
 
-A Bare native addon for secure mnemonic storage and cryptographic signing using HD wallets (BIP-32/BIP-39/SLIP-10).
+A Bare native addon for secure mnemonic and private key storage with cryptographic signing using HD wallets (BIP-32/BIP-39/SLIP-10).
 
 ## Features
 
-- Secure mnemonic storage using platform keychain (iOS/macOS) with biometric protection
+- Named multi-entry storage: store multiple mnemonics and private keys under distinct names
+- Secure storage using platform keychain (iOS/macOS) and Android KeyStore with biometric protection
+- Raw private key import/export with direct signing (no HD derivation)
 - HD key derivation using industry-standard libraries:
   - BIP-32/BIP-39 via [@scure/bip32](https://github.com/paulmillr/scure-bip32) and [@scure/bip39](https://github.com/paulmillr/scure-bip39)
   - SLIP-10 via [micro-key-producer](https://github.com/paulmillr/micro-key-producer)
 - Signing with secp256k1 and ed25519 curves via [@noble/curves](https://github.com/paulmillr/noble-curves)
-- `Signer` class for caching unlocked mnemonics with auto-lock
+- `Signer` class for caching unlocked secrets with auto-lock
 - Pure JavaScript cryptographic operations (no universal-signer dependency)
 
 ## Installation
@@ -155,8 +157,8 @@ const mnemonic = await signer.createMnemonic({
 - `wordCount` - Number of words: 12, 15, 18, 21, or 24 (default: 12)
 - `returnMnemonic` - Return the mnemonic as a `Uint8Array` (default: false)
 - `storeMnemonic` - Store in system keychain (default: true)
+- `name` - Storage entry name (default: "mnemonic")
 - `opts.service` - Keychain service name (default: "bare-signer-service")
-- `opts.account` - Keychain account name (default: "mnemonic")
 - `opts.access_control` - Biometric requirement (iOS/macOS):
   - `"UserPresence"` - Device passcode or biometrics (default)
   - `"BiometryAny"` - Any enrolled biometric
@@ -175,6 +177,7 @@ await signer.importMnemonic({ mnemonic })
 
 - `mnemonic` - `Uint8Array` containing the mnemonic (required)
 - `validate` - Validate mnemonic before storing (default: true)
+- `name` - Storage entry name (default: "mnemonic")
 - `opts` - Keychain options (same as `createMnemonic`)
 
 #### `readMnemonic(options)`
@@ -189,8 +192,8 @@ const mnemonic = await signer.readMnemonic({
 
 **Options:**
 
+- `name` - Storage entry name (default: "mnemonic")
 - `opts.service` - Keychain service name
-- `opts.account` - Keychain account name
 - `opts.title` - Biometric prompt title (iOS/macOS)
 
 **Returns:** `Uint8Array`
@@ -202,6 +205,54 @@ Deletes the mnemonic from the system keychain.
 ```js
 await signer.deleteMnemonic()
 ```
+
+**Options:**
+
+- `name` - Storage entry name (default: "mnemonic")
+- `opts` - Keychain options
+
+#### `importPrivateKey(options)`
+
+Imports a raw private key into secure storage.
+
+```js
+const privateKey = secp256k1.utils.randomSecretKey()
+await signer.importPrivateKey({ privateKey, name: 'my_key' })
+```
+
+**Options:**
+
+- `privateKey` - `Uint8Array` containing the private key (required)
+- `name` - Storage entry name (default: "private_key")
+- `opts` - Keychain options
+
+#### `readPrivateKey(options)`
+
+Reads a private key from secure storage.
+
+```js
+const key = await signer.readPrivateKey({ name: 'my_key' })
+```
+
+**Options:**
+
+- `name` - Storage entry name (default: "private_key")
+- `opts` - Keychain options
+
+**Returns:** `Uint8Array`
+
+#### `deletePrivateKey(options)`
+
+Deletes a private key from secure storage.
+
+```js
+await signer.deletePrivateKey({ name: 'my_key' })
+```
+
+**Options:**
+
+- `name` - Storage entry name (default: "private_key")
+- `opts` - Keychain options
 
 #### `sign(options)`
 
@@ -217,12 +268,14 @@ const signature = await signer.sign({
 
 **Options:**
 
-- `mnemonic` - Use this mnemonic instead of reading from keychain
-- `password` - BIP-39 passphrase (default: '')
-- `path` - Derivation path (default: "m/44'/60'/0'/0/0")
+- `mnemonic` - Use this mnemonic (or private key when `secretType` is `"privateKey"`) instead of reading from storage
+- `password` - BIP-39 passphrase (default: '', ignored when `secretType` is `"privateKey"`)
+- `path` - Derivation path (default: "m/44'/60'/0'/0/0", ignored when `secretType` is `"privateKey"`)
 - `curve` - `"secp256k1"` or `"ed25519"` (default: "secp256k1")
 - `data` - Data to sign
-- `opts` - Keychain options for reading mnemonic
+- `name` - Storage entry name (default: "mnemonic")
+- `secretType` - `"mnemonic"` or `"privateKey"` (default: "mnemonic")
+- `opts` - Keychain options for reading from storage
 
 #### `getPublicKey(options)`
 
@@ -261,6 +314,8 @@ signer.lock()
 **Options:**
 
 - `autoLockMs` - Auto-lock timeout in milliseconds (default: 30000). Set to `0` to disable auto-lock.
+- `name` - Storage entry name (default: "mnemonic")
+- `secretType` - `"mnemonic"` or `"privateKey"` (default: "mnemonic")
 - `opts` - Keychain options reused for all operations
 
 #### `signer.sign(options)`

@@ -4,18 +4,19 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.fragment.app.FragmentActivity
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class SecureDataHelper private constructor() {
 
     private var activity: FragmentActivity? = null
-    private val storageCache = mutableMapOf<String, SecureStorage>()
+    private val storageCache = ConcurrentHashMap<String, SecureStorage>()
     private var biometricHelper: BiometricHelper? = null
 
     private fun getStorage(name: String): SecureStorage {
-        return storageCache.getOrPut(name) {
-            SecureStorage(activity!!.applicationContext, name)
+        return storageCache.computeIfAbsent(name) {
+            SecureStorage(activity!!.applicationContext, it)
         }
     }
 
