@@ -7,8 +7,8 @@
 #include "binding.h"
 
 typedef struct {
+  char *name;    // Entry identifier (maps to Keychain account on Apple, SharedPreferences key suffix on Android)
   char *service; // Darwin only
-  char *account; // Darwin only
   char *access_control; // valid values: UserPresence(default, Darwin), BiometryAny (Darwin), BiometryCurrentSet (Darwin)
   bool require_biometric;       // Android
   bool allow_device_credential; // Android
@@ -30,8 +30,8 @@ enum { bare_signer_MAX_ERROR_LEN = 4096 };
 void
 bare_signer_biometric_opts_free(bare_signer_biometric_opts_t* opts) {
   if (opts == NULL) return;
+  if (opts->name != NULL) free(opts->name);
   if (opts->service != NULL) free(opts->service);
-  if (opts->account != NULL) free(opts->account);
   if (opts->access_control != NULL) free(opts->access_control);
   if (opts->title != NULL) free(opts->title);
   if (opts->subtitle != NULL) free(opts->subtitle);
@@ -130,13 +130,13 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
     }
   }
 
-  e = js_has_named_property(env, opts_js, "account", &ok);
+  e = js_has_named_property(env, opts_js, "name", &ok);
   assert(e == 0);
   if (ok) {
-    js_value_t *account_js;
-    e = js_get_named_property(env, opts_js, "account", &account_js);
+    js_value_t *name_js;
+    e = js_get_named_property(env, opts_js, "name", &name_js);
     assert(e == 0);
-    if (bare_signer_js_unpack_str(env, account_js, &opts->account, error) != 0) {
+    if (bare_signer_js_unpack_str(env, name_js, &opts->name, error) != 0) {
       goto cleanup;
     }
   }
@@ -281,7 +281,7 @@ get_mnemonic_from_keystore(char *out_mnemonic, size_t *mnemonic_size, char *out_
   );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
-  const char *account = (opts && opts->account) ? opts->account : NULL;
+  const char *account = (opts && opts->name) ? opts->name : NULL;
   const char *title = (opts && opts->title) ? opts->title : NULL;
   return get_mnemonic_from_apple_keychain(out_mnemonic, mnemonic_size, service, account, title, out_error, error_size);
 #else
@@ -311,7 +311,7 @@ store_mnemonic_in_keystore(const char *mnemonic, char *out_error, size_t *error_
   );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
-  const char *account = (opts && opts->account) ? opts->account : NULL;
+  const char *account = (opts && opts->name) ? opts->name : NULL;
   const char *access_control = (opts && opts->access_control) ? opts->access_control : NULL;
   return store_mnemonic_in_apple_keychain(mnemonic, service, account, access_control, out_error, error_size);
 #else
@@ -342,7 +342,7 @@ delete_mnemonic_from_keystore(char *out_error, size_t *error_size, bare_signer_b
   );
 #elif defined(__APPLE__)
   const char *service = (opts && opts->service) ? opts->service : NULL;
-  const char *account = (opts && opts->account) ? opts->account : NULL;
+  const char *account = (opts && opts->name) ? opts->name : NULL;
   return delete_mnemonic_from_apple_keychain(service, account, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
