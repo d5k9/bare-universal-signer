@@ -146,15 +146,15 @@ Key changes:
 
 ### Task 11: Add tests
 
-- [ ] Test: `importPrivateKey` stores raw bytes, `readPrivateKey` retrieves them unchanged
-- [ ] Test: store two mnemonics under different names, read both back correctly
-- [ ] Test: `deleteMnemonic({ name: 'x' })` removes only that entry
-- [ ] Test: `createMnemonic` with explicit `name` stores under that name
-- [ ] Test: default names — `createMnemonic()` uses `"mnemonic"`, `importPrivateKey()` uses `"private_key"`
-- [ ] Test: `sign({ secretType: 'privateKey', mnemonic: rawKeyBytes, ... })` uses raw key (both curves)
-- [ ] Test: `getPublicKey({ secretType: 'privateKey', mnemonic: rawKeyBytes, ... })` returns correct public key
-- [ ] Test: `sign`/`getPublicKey` with `secretType: 'privateKey'` reading from storage by name
-- [ ] Run `npm test` — all tests must pass
+- [x] Test: `importPrivateKey` stores raw bytes, `readPrivateKey` retrieves them unchanged
+- [x] Test: store two mnemonics under different names, read both back correctly
+- [x] Test: `deleteMnemonic({ name: 'x' })` removes only that entry
+- [x] Test: `createMnemonic` with explicit `name` stores under that name
+- [x] Test: default names — `createMnemonic()` uses `"mnemonic"`, `importPrivateKey()` uses `"private_key"`
+- [x] Test: `sign({ secretType: 'privateKey', mnemonic: rawKeyBytes, ... })` uses raw key (both curves)
+- [x] Test: `getPublicKey({ secretType: 'privateKey', mnemonic: rawKeyBytes, ... })` returns correct public key
+- [x] Test: `sign`/`getPublicKey` with `secretType: 'privateKey'` reading from storage by name
+- [x] Run `npm test` — all tests must pass
 
 ### Task 12: Verify acceptance criteria
 

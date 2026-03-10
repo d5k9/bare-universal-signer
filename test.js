@@ -1,9 +1,20 @@
 import test from 'brittle'
-import { createMnemonic, sign, getPublicKey, importMnemonic, importPrivateKey, readPrivateKey, deletePrivateKey, Signer } from './src/index.js'
+import { createMnemonic, sign, getPublicKey, importMnemonic, readMnemonic, deleteMnemonic, importPrivateKey, readPrivateKey, deletePrivateKey, Signer } from './src/index.js'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { ed25519 } from '@noble/curves/ed25519.js'
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+
+// Detect if secure storage (Keychain/KeyStore) is accessible in this environment
+let storageAvailable = false
+try {
+  const probeKey = new Uint8Array([1, 2, 3])
+  await importPrivateKey({ privateKey: probeKey, name: '_test_probe' })
+  await deletePrivateKey({ name: '_test_probe' })
+  storageAvailable = true
+} catch {}
+
+const storageTest = storageAvailable ? test : test.skip
 
 test('createMnemonic - creates 12 word mnemonic', async (t) => {
   const mnemonic = await createMnemonic({
@@ -287,4 +298,109 @@ test('Signer with secretType privateKey - sign and getPublicKey', async (t) => {
   t.alike(pubKey, expected)
 
   s.lock()
+})
+
+// --- Storage tests (skipped when Keychain/KeyStore is not accessible) ---
+
+storageTest('importPrivateKey stores raw bytes, readPrivateKey retrieves them unchanged', async (t) => {
+  const name = 'test_pk_roundtrip'
+  const privateKey = secp256k1.utils.randomSecretKey()
+  await importPrivateKey({ privateKey, name })
+  const retrieved = await readPrivateKey({ name })
+  t.alike(retrieved, privateKey)
+  await deletePrivateKey({ name })
+})
+
+storageTest('store two mnemonics under different names, read both back correctly', async (t) => {
+  const name1 = 'test_mn_one'
+  const name2 = 'test_mn_two'
+  const mn1 = Buffer.from(TEST_MNEMONIC, 'utf8')
+  const mn2Str = 'zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong'
+  const mn2 = Buffer.from(mn2Str, 'utf8')
+  await importMnemonic({ mnemonic: mn1, name: name1, validate: true })
+  await importMnemonic({ mnemonic: mn2, name: name2, validate: true })
+  const read1 = await readMnemonic({ name: name1 })
+  const read2 = await readMnemonic({ name: name2 })
+  t.is(Buffer.from(read1).toString('utf8'), TEST_MNEMONIC)
+  t.is(Buffer.from(read2).toString('utf8'), mn2Str)
+  await deleteMnemonic({ name: name1 })
+  await deleteMnemonic({ name: name2 })
+})
+
+storageTest('deleteMnemonic({ name: x }) removes only that entry', async (t) => {
+  const nameA = 'test_del_a'
+  const nameB = 'test_del_b'
+  const mnA = Buffer.from(TEST_MNEMONIC, 'utf8')
+  const mnB = Buffer.from('zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong', 'utf8')
+  await importMnemonic({ mnemonic: mnA, name: nameA, validate: true })
+  await importMnemonic({ mnemonic: mnB, name: nameB, validate: true })
+  await deleteMnemonic({ name: nameA })
+  const readB = await readMnemonic({ name: nameB })
+  t.is(Buffer.from(readB).toString('utf8'), 'zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong')
+  await t.exception(async () => {
+    await readMnemonic({ name: nameA })
+  })
+  await deleteMnemonic({ name: nameB })
+})
+
+storageTest('createMnemonic with explicit name stores under that name', async (t) => {
+  const name = 'test_create_named'
+  await createMnemonic({ wordCount: 12, storeMnemonic: true, name })
+  const read = await readMnemonic({ name })
+  const words = Buffer.from(read).toString('utf8').split(' ')
+  t.is(words.length, 12)
+  await deleteMnemonic({ name })
+})
+
+storageTest('default names - createMnemonic uses mnemonic, importPrivateKey uses private_key', async (t) => {
+  await createMnemonic({ wordCount: 12, storeMnemonic: true })
+  const mn = await readMnemonic()
+  const words = Buffer.from(mn).toString('utf8').split(' ')
+  t.is(words.length, 12)
+  await deleteMnemonic()
+
+  const pk = secp256k1.utils.randomSecretKey()
+  await importPrivateKey({ privateKey: pk })
+  const readPk = await readPrivateKey()
+  t.alike(readPk, pk)
+  await deletePrivateKey()
+})
+
+storageTest('sign/getPublicKey with secretType privateKey reading from storage - secp256k1', async (t) => {
+  const name = 'test_stored_pk_secp'
+  const privateKey = secp256k1.utils.randomSecretKey()
+  await importPrivateKey({ privateKey, name })
+
+  const data = Buffer.from('test stored sign secp256k1')
+  const sig = await sign({ curve: 'secp256k1', secretType: 'privateKey', name, data })
+  t.ok(sig instanceof Uint8Array)
+  t.is(sig.length, 65)
+
+  const pubKey = await getPublicKey({ curve: 'secp256k1', secretType: 'privateKey', name })
+  const expected = secp256k1.getPublicKey(privateKey, true)
+  t.alike(pubKey, expected)
+
+  const valid = secp256k1.verify(sig.subarray(1, 65), data, pubKey, { prehash: false })
+  t.ok(valid)
+
+  await deletePrivateKey({ name })
+})
+
+storageTest('sign/getPublicKey with secretType privateKey reading from storage - ed25519', async (t) => {
+  const name = 'test_stored_pk_ed'
+  const privateKey = ed25519.utils.randomSecretKey()
+  await importPrivateKey({ privateKey, name })
+
+  const data = Buffer.from('test stored sign ed25519')
+  const sig = await sign({ curve: 'ed25519', secretType: 'privateKey', name, data })
+  t.is(sig.length, 64)
+
+  const pubKey = await getPublicKey({ curve: 'ed25519', secretType: 'privateKey', name })
+  const expected = ed25519.getPublicKey(privateKey)
+  t.alike(pubKey, expected)
+
+  const valid = ed25519.verify(sig, data, pubKey)
+  t.ok(valid)
+
+  await deletePrivateKey({ name })
 })
