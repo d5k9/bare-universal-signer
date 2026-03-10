@@ -158,12 +158,12 @@ Key changes:
 
 ### Task 12: Verify acceptance criteria
 
-- [ ] Multiple named entries coexist without collision
-- [ ] `importPrivateKey` round-trips raw bytes
-- [ ] `sign`/`getPublicKey` with `secretType: 'privateKey'` work with inline and stored keys, both curves
-- [ ] Run full `npm test`
-- [ ] Run `./rebuild.sh` — clean build
-- [ ] Run `./build-android-lib.sh` — clean build
+- [x] Multiple named entries coexist without collision
+- [x] `importPrivateKey` round-trips raw bytes
+- [x] `sign`/`getPublicKey` with `secretType: 'privateKey'` work with inline and stored keys, both curves
+- [x] Run full `npm test`
+- [x] Run `./rebuild.sh` — clean build
+- [x] Run `./build-android-lib.sh` — clean build
 
 ## Technical Details
 
