@@ -28,8 +28,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 
 /**
  * @typedef {Object} KeychainOptions
- * @property {string} [service] - Keychain service name
- * @property {string} [account] - Keychain account name
+ * @property {string} [service] - Keychain service name (Apple: kSecAttrService)
  * @property {string} [title] - Biometric prompt title
  * @property {'UserPresence'|'BiometryAny'|'BiometryCurrentSet'} [access_control] - Access control
  */

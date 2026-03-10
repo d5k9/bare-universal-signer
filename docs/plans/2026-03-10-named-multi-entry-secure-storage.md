@@ -136,13 +136,13 @@ Key changes:
 
 ### Task 10: Update TypeScript declarations
 
-- [ ] Add `name?: string` to all function parameter types in `types/index.d.ts`
-- [ ] Add `secretType?: 'mnemonic' | 'privateKey'` to `sign`, `getPublicKey`, and `Signer`
-- [ ] Remove `account` from `KeychainOptions` type
-- [ ] Add `importPrivateKey`, `readPrivateKey`, `deletePrivateKey` declarations
-- [ ] Update `types/binding.d.ts` with `storeData`/`readData`/`deleteData`
-- [ ] Add JSDoc: `name` maps to Keychain `account` on Apple
-- [ ] Run `npm test` — must pass
+- [x] Add `name?: string` to all function parameter types in `types/index.d.ts`
+- [x] Add `secretType?: 'mnemonic' | 'privateKey'` to `sign`, `getPublicKey`, and `Signer`
+- [x] Remove `account` from `KeychainOptions` type
+- [x] Add `importPrivateKey`, `readPrivateKey`, `deletePrivateKey` declarations
+- [x] Update `types/binding.d.ts` with `storeData`/`readData`/`deleteData`
+- [x] Add JSDoc: `name` maps to Keychain `account` on Apple
+- [x] Run `npm test` — must pass
 
 ### Task 11: Add tests
 
