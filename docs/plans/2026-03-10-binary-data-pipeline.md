@@ -121,12 +121,12 @@ Key changes:
 
 ### Task 7: Verify acceptance criteria
 
-- [ ] Verify `importPrivateKey` round-trips raw bytes containing `0x00`
-- [ ] Verify mnemonics still work unchanged (store + read + sign)
-- [ ] Verify `sign`/`getPublicKey` with `secretType: 'privateKey'` work with inline and stored keys
-- [ ] Run full `npm test`
-- [ ] Run `./rebuild.sh` — clean build
-- [ ] Run `./build-android-lib.sh` — clean build
+- [x] Verify `importPrivateKey` round-trips raw bytes containing `0x00`
+- [x] Verify mnemonics still work unchanged (store + read + sign)
+- [x] Verify `sign`/`getPublicKey` with `secretType: 'privateKey'` work with inline and stored keys
+- [x] Run full `npm test`
+- [x] Run `./rebuild.sh` — clean build
+- [x] Run `./build-android-lib.sh` — clean build
 
 ### Task 8: [Final] Update documentation
 
