@@ -68,13 +68,13 @@ Key changes:
 
 ### Task 2: Add `data_len` to C work context and read path
 
-- [ ] Add `size_t data_len` field to `bare_signer_read_data_work_context_t` in `binding.c`
-- [ ] Update `get_data_from_keystore()` signature: change `size_t *data_size` semantics to return actual bytes read (not including null terminator)
-- [ ] In `bare_signer_read_data_async_do()`: after `get_data_from_keystore()` succeeds, store returned length in `ctx->data_len`
-- [ ] In `bare_signer_read_data_async_done()`: use `ctx->data_len` instead of `strlen(ctx->data)` (line ~539) for `js_create_arraybuffer`
-- [ ] Update `get_data_from_keystore()` body to forward length semantics to platform functions
-- [ ] Update platform function declarations in `binding.h`: ensure `get_data_from_android_keystore()` and `get_data_from_apple_keychain()` return actual byte count via `data_size`
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] Add `size_t data_len` field to `bare_signer_read_data_work_context_t` in `binding.c`
+- [x] Update `get_data_from_keystore()` signature: change `size_t *data_size` semantics to return actual bytes read (not including null terminator)
+- [x] In `bare_signer_read_data_async_do()`: after `get_data_from_keystore()` succeeds, store returned length in `ctx->data_len`
+- [x] In `bare_signer_read_data_async_done()`: use `ctx->data_len` instead of `strlen(ctx->data)` (line ~539) for `js_create_arraybuffer`
+- [x] Update `get_data_from_keystore()` body to forward length semantics to platform functions
+- [x] Update platform function declarations in `binding.h`: ensure `get_data_from_android_keystore()` and `get_data_from_apple_keychain()` return actual byte count via `data_size`
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 3: Apple — use explicit length instead of `strlen()`
 

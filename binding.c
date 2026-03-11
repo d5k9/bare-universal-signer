@@ -496,6 +496,7 @@ typedef struct {
   js_deferred_t *deferred;
   bare_signer_biometric_opts_t* opts;
   char data[bare_signer_DATA_LEN];
+  size_t data_len;
   char* error_msg;
 } bare_signer_read_data_work_context_t;
 
@@ -511,6 +512,7 @@ bare_signer_read_data_async_do(uv_work_t *req) {
     ctx->error_msg = strdup(error_msg);
     return;
   }
+  ctx->data_len = data_len;
 }
 
 static void
@@ -536,12 +538,11 @@ bare_signer_read_data_async_done(uv_work_t *req, int status) {
     goto cleanup;
   }
 
-  size_t data_len = strlen(ctx->data);
   void *buffer_data;
   js_value_t *result;
-  e = js_create_arraybuffer(ctx->env, data_len, &buffer_data, &result);
+  e = js_create_arraybuffer(ctx->env, ctx->data_len, &buffer_data, &result);
   assert(e == 0);
-  memcpy(buffer_data, ctx->data, data_len);
+  memcpy(buffer_data, ctx->data, ctx->data_len);
   e = js_resolve_deferred(ctx->env, ctx->deferred, result);
   assert(e == 0);
 

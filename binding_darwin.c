@@ -272,7 +272,7 @@ get_data_from_apple_keychain(
 
   memcpy(out_data, bytes, len);
   out_data[len] = '\0';
-  *data_size = len + 1;
+  *data_size = len;
   // printf("[C] keychain item read (%ld bytes): %.*s\n", (long) len, (int) len, (const char *) bytes);
 
   rc = 0;
