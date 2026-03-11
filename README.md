@@ -335,9 +335,13 @@ Gets the public key using the cached mnemonic.
 
 **Options:** Same as `sign()` except `data`.
 
+#### `signer.readSecret()`
+
+Returns the cached secret (mnemonic or private key) as a `Uint8Array`.
+
 #### `signer.readMnemonic()`
 
-Returns the cached mnemonic as a `Uint8Array`.
+Alias for `readSecret()`. Returns the cached secret as a `Uint8Array`.
 
 #### `signer.lock()`
 

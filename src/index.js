@@ -21,7 +21,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
  * @property {string} [path="m/44'/60'/0'/0/0"] - Derivation path (ignored when secretType is 'privateKey')
  * @property {'secp256k1'|'ed25519'} [curve='secp256k1'] - Curve to use
  * @property {Uint8Array} data - Data to sign
- * @property {string} [name='mnemonic'] - Storage entry name
+ * @property {string} [name] - Storage entry name (defaults to 'private_key' when secretType is 'privateKey', else 'mnemonic')
  * @property {'mnemonic'|'privateKey'} [secretType='mnemonic'] - Secret type
  * @property {KeychainOptions} [opts={}] - Keychain options
  */
@@ -49,10 +49,13 @@ export async function sign ({
   path = "m/44'/60'/0'/0/0",
   curve = 'secp256k1',
   data,
-  name = 'mnemonic',
+  name,
   secretType = 'mnemonic',
   opts = {}
 } = {}) {
+  if (typeof name === 'undefined') {
+    name = secretType === 'privateKey' ? 'private_key' : 'mnemonic'
+  }
   if (secretType === 'privateKey') {
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
@@ -98,10 +101,13 @@ export async function getPublicKey ({
   password = '',
   path = "m/44'/60'/0'/0/0",
   curve = 'secp256k1',
-  name = 'mnemonic',
+  name,
   secretType = 'mnemonic',
   opts = {}
 } = {}) {
+  if (typeof name === 'undefined') {
+    name = secretType === 'privateKey' ? 'private_key' : 'mnemonic'
+  }
   if (secretType === 'privateKey') {
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
@@ -125,7 +131,9 @@ export async function getPublicKey ({
   if (curve === 'ed25519') {
     const masterKey = HDKeyEd25519.fromMasterSeed(seed)
     const childKey = masterKey.derive(path)
-    return new Uint8Array(childKey.publicKey)
+    // SLIP-0010 HDKey returns 33-byte keys (0x00 prefix); strip to standard 32-byte ed25519 format
+    const raw = new Uint8Array(childKey.publicKey)
+    return raw.length === 33 && raw[0] === 0x00 ? raw.subarray(1) : raw
   } else if (curve === 'secp256k1') {
     const masterKey = HDKey.fromMasterSeed(seed)
     const childKey = masterKey.derive(path)
@@ -265,23 +273,25 @@ export class Signer {
    */
   constructor ({
     autoLockMs = 30000,
-    name = 'mnemonic',
+    name,
     secretType = 'mnemonic',
     opts = {}
   } = {}) {
     this._autoLockMs = autoLockMs
-    this._name = name
+    this._name = typeof name === 'undefined'
+      ? (secretType === 'privateKey' ? 'private_key' : 'mnemonic')
+      : name
     this._secretType = secretType
     this._opts = opts
-    this._mnemonic = null
+    this._secret = null
     this._autoLockTimer = null
   }
 
   /** @private */
   async _ensureUnlocked () {
-    if (!this._mnemonic) {
+    if (!this._secret) {
       const bytes = await binding.readData({ ...this._opts, name: this._name })
-      this._mnemonic = Buffer.from(bytes)
+      this._secret = Buffer.from(bytes)
     }
     this._resetAutoLockTimer()
   }
@@ -305,9 +315,9 @@ export class Signer {
       clearTimeout(this._autoLockTimer)
       this._autoLockTimer = null
     }
-    if (this._mnemonic) {
-      this._mnemonic.fill(0)
-      this._mnemonic = null
+    if (this._secret) {
+      this._secret.fill(0)
+      this._secret = null
     }
   }
 
@@ -316,16 +326,20 @@ export class Signer {
    * @returns {boolean}
    */
   isUnlocked () {
-    return this._mnemonic !== null
+    return this._secret !== null
   }
 
   /**
-   * Read the mnemonic.
+   * Read the stored secret (mnemonic bytes or private key, depending on secretType).
    * @returns {Promise<Uint8Array>}
    */
-  async readMnemonic () {
+  async readSecret () {
     await this._ensureUnlocked()
-    return new Uint8Array(this._mnemonic)
+    return new Uint8Array(this._secret)
+  }
+
+  async readMnemonic () {
+    return this.readSecret()
   }
 
   /**
@@ -342,7 +356,7 @@ export class Signer {
     await this._ensureUnlocked()
 
     if (this._secretType === 'privateKey') {
-      const privateKey = new Uint8Array(this._mnemonic)
+      const privateKey = new Uint8Array(this._secret)
       if (curve === 'ed25519') {
         return ed25519.sign(data, privateKey)
       } else if (curve === 'secp256k1') {
@@ -352,7 +366,7 @@ export class Signer {
       }
     }
 
-    const seed = mnemonicToSeedSync(this._mnemonic.toString('utf8'), password)
+    const seed = mnemonicToSeedSync(this._secret.toString('utf8'), password)
     if (curve === 'ed25519') {
       const masterKey = HDKeyEd25519.fromMasterSeed(seed)
       const childKey = masterKey.derive(path)
@@ -380,7 +394,7 @@ export class Signer {
     await this._ensureUnlocked()
 
     if (this._secretType === 'privateKey') {
-      const privateKey = new Uint8Array(this._mnemonic)
+      const privateKey = new Uint8Array(this._secret)
       if (curve === 'ed25519') {
         return ed25519.getPublicKey(privateKey)
       } else if (curve === 'secp256k1') {
@@ -390,11 +404,12 @@ export class Signer {
       }
     }
 
-    const seed = mnemonicToSeedSync(this._mnemonic.toString('utf8'), password)
+    const seed = mnemonicToSeedSync(this._secret.toString('utf8'), password)
     if (curve === 'ed25519') {
       const masterKey = HDKeyEd25519.fromMasterSeed(seed)
       const childKey = masterKey.derive(path)
-      return new Uint8Array(childKey.publicKey)
+      const raw = new Uint8Array(childKey.publicKey)
+      return raw.length === 33 && raw[0] === 0x00 ? raw.subarray(1) : raw
     } else if (curve === 'secp256k1') {
       const masterKey = HDKey.fromMasterSeed(seed)
       const childKey = masterKey.derive(path)

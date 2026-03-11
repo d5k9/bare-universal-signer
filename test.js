@@ -74,7 +74,7 @@ test('getPublicKey with ed25519', async (t) => {
     path: "m/44'/60'/0'/0'/0'",
     curve: 'ed25519'
   })
-  t.is(pubKey.length, 33)
+  t.is(pubKey.length, 32)
 })
 
 test('different paths produce different keys', async (t) => {
@@ -147,18 +147,18 @@ test('Signer - isUnlocked returns false initially', (t) => {
 
 test('Signer - lock clears state', (t) => {
   const s = new Signer()
-  s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
+  s._secret = Buffer.from(TEST_MNEMONIC, 'utf8')
   t.is(s.isUnlocked(), true)
 
   s.lock()
   t.is(s.isUnlocked(), false)
-  t.is(s._mnemonic, null)
+  t.is(s._secret, null)
 })
 
 test('Signer - lock zeroes buffer before clearing', (t) => {
   const s = new Signer()
   const original = Buffer.from(TEST_MNEMONIC, 'utf8')
-  s._mnemonic = original
+  s._secret = original
 
   s.lock()
 
@@ -168,7 +168,7 @@ test('Signer - lock zeroes buffer before clearing', (t) => {
 
 test('Signer - auto-lock timer clears mnemonic', async (t) => {
   const s = new Signer({ autoLockMs: 50 })
-  s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
+  s._secret = Buffer.from(TEST_MNEMONIC, 'utf8')
   s._resetAutoLockTimer()
 
   t.is(s.isUnlocked(), true)
@@ -180,7 +180,7 @@ test('Signer - auto-lock timer clears mnemonic', async (t) => {
 
 test('Signer - manual lock cancels auto-lock timer', (t) => {
   const s = new Signer({ autoLockMs: 1000 })
-  s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
+  s._secret = Buffer.from(TEST_MNEMONIC, 'utf8')
   s._resetAutoLockTimer()
 
   t.ok(s._autoLockTimer !== null)
@@ -192,7 +192,7 @@ test('Signer - manual lock cancels auto-lock timer', (t) => {
 
 test('Signer - autoLockMs 0 disables auto-lock', (t) => {
   const s = new Signer({ autoLockMs: 0 })
-  s._mnemonic = Buffer.from(TEST_MNEMONIC, 'utf8')
+  s._secret = Buffer.from(TEST_MNEMONIC, 'utf8')
   s._resetAutoLockTimer()
 
   t.is(s._autoLockTimer, null)
@@ -286,7 +286,7 @@ test('sign with secretType privateKey verifies correctly - ed25519', async (t) =
 test('Signer with secretType privateKey - sign and getPublicKey', async (t) => {
   const privateKey = secp256k1.utils.randomSecretKey()
   const s = new Signer({ secretType: 'privateKey' })
-  s._mnemonic = Buffer.from(privateKey)
+  s._secret = Buffer.from(privateKey)
 
   const data = Buffer.from('signer test message')
   const sig = await s.sign({ curve: 'secp256k1', data })

@@ -7,7 +7,7 @@
  * @property {string} [path="m/44'/60'/0'/0/0"] - Derivation path (ignored when secretType is 'privateKey')
  * @property {'secp256k1'|'ed25519'} [curve='secp256k1'] - Curve to use
  * @property {Uint8Array} data - Data to sign
- * @property {string} [name='mnemonic'] - Storage entry name
+ * @property {string} [name] - Storage entry name (defaults to 'private_key' when secretType is 'privateKey', else 'mnemonic')
  * @property {'mnemonic'|'privateKey'} [secretType='mnemonic'] - Secret type
  * @property {KeychainOptions} [opts={}] - Keychain options
  */
@@ -129,7 +129,7 @@ export class Signer {
     _name: string;
     _secretType: 'mnemonic' | 'privateKey';
     _opts: KeychainOptions;
-    _mnemonic: any;
+    _secret: any;
     _autoLockTimer: number;
     /** @private */
     private _ensureUnlocked;
@@ -145,9 +145,10 @@ export class Signer {
      */
     isUnlocked(): boolean;
     /**
-     * Read the mnemonic.
+     * Read the stored secret (mnemonic bytes or private key, depending on secretType).
      * @returns {Promise<Uint8Array>}
      */
+    readSecret(): Promise<Uint8Array>;
     readMnemonic(): Promise<Uint8Array>;
     /**
      * Sign data.
