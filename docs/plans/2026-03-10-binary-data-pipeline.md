@@ -86,14 +86,14 @@ Key changes:
 
 ### Task 4: Android JNI — switch from `jstring` to `jbyteArray` for data
 
-- [ ] In `store_data_in_android_keystore()`: add `size_t data_len` parameter
-- [ ] Replace `NewStringUTF(env, data)` with `NewByteArray(env, data_len)` + `SetByteArrayRegion()`
-- [ ] Replace null/empty check (`data == NULL || *data == '\0'`) with `data == NULL || data_len == 0`
-- [ ] Update JNI method signature string for `saveEncryptedTextNative`: change first `Ljava/lang/String;` to `[B` (byte array)
-- [ ] In `get_data_from_android_keystore()`: change return type handling from `jstring`/`GetStringUTFChars` to `jbyteArray`/`GetByteArrayElements`
-- [ ] Update JNI method signature string for `getDecryptedTextNative`: change return type from `Ljava/lang/String;` to `[B`
-- [ ] Copy byte array contents to `out_data` buffer, set `*data_size` to array length
-- [ ] Run `./build-android-lib.sh` — must compile (Kotlin changes in next task)
+- [x] In `store_data_in_android_keystore()`: add `size_t data_len` parameter
+- [x] Replace `NewStringUTF(env, data)` with `NewByteArray(env, data_len)` + `SetByteArrayRegion()`
+- [x] Replace null/empty check (`data == NULL || *data == '\0'`) with `data == NULL || data_len == 0`
+- [x] Update JNI method signature string for `saveEncryptedTextNative`: change first `Ljava/lang/String;` to `[B` (byte array)
+- [x] In `get_data_from_android_keystore()`: change return type handling from `jstring`/`GetStringUTFChars` to `jbyteArray`/`GetByteArrayElements`
+- [x] Update JNI method signature string for `getDecryptedTextNative`: change return type from `Ljava/lang/String;` to `[B`
+- [x] Copy byte array contents to `out_data` buffer, set `*data_size` to array length
+- [x] Run `./build-android-lib.sh` — must compile (Kotlin changes in next task)
 
 ### Task 5: Kotlin — switch from `String` to `ByteArray`
 

@@ -122,7 +122,7 @@ store_data_in_android_keystore(
   char *out_error,
   size_t *error_size
 ) {
-  if (data == NULL || *data == '\0') {
+  if (data == NULL || data_len == 0) {
     if (out_error && error_size) safe_copy_string("Data is null or empty", out_error, error_size);
     return -1;
   }
@@ -142,7 +142,8 @@ store_data_in_android_keystore(
 
   int rc = -1;
   jclass helperClass = NULL;
-  jstring jData = NULL, jName = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
+  jbyteArray jData = NULL;
+  jstring jName = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
 
   helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
@@ -152,10 +153,10 @@ store_data_in_android_keystore(
   }
 
   jmethodID saveMethod = (*env)->GetStaticMethodID(
-    env, helperClass, "saveEncryptedTextNative", "(Ljava/lang/String;Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
+    env, helperClass, "saveEncryptedDataNative", "([BLjava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
   );
   if (!saveMethod) {
-    if (out_error && error_size) safe_copy_string("Failed to find saveEncryptedTextNative method", out_error, error_size);
+    if (out_error && error_size) safe_copy_string("Failed to find saveEncryptedDataNative method", out_error, error_size);
     if ((*env)->ExceptionCheck(env)) {
       (*env)->ExceptionDescribe(env);
       (*env)->ExceptionClear(env);
@@ -163,11 +164,12 @@ store_data_in_android_keystore(
     goto done;
   }
 
-  jData = (*env)->NewStringUTF(env, data);
+  jData = (*env)->NewByteArray(env, (jsize) data_len);
   if (!jData) {
-    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(data) failed", out_error, error_size);
+    if (out_error && error_size) safe_copy_string("OOM: NewByteArray(data) failed", out_error, error_size);
     goto done;
   }
+  (*env)->SetByteArrayRegion(env, jData, 0, (jsize) data_len, (const jbyte *) data);
 
   jName = (*env)->NewStringUTF(env, (name && *name) ? name : "mnemonic");
   if (!jName) {
@@ -211,7 +213,7 @@ store_data_in_android_keystore(
     if (exception) (*env)->DeleteLocalRef(env, exception);
     goto done;
   }
-  log_message("saveEncryptedTextNative completed successfully");
+  log_message("saveEncryptedDataNative completed successfully");
   rc = 0;
 
 done:
@@ -339,10 +341,10 @@ get_data_from_android_keystore(
   }
 
   jmethodID mid = (*env)->GetStaticMethodID(
-    env, helperClass, "getDecryptedTextNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+    env, helperClass, "getDecryptedDataNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[B"
   );
   if (!mid) {
-    if (out_error && error_size) safe_copy_string("getDecryptedTextNative not found", out_error, error_size);
+    if (out_error && error_size) safe_copy_string("getDecryptedDataNative not found", out_error, error_size);
     (*env)->ExceptionClear(env);
     log_message("[read] methodID NULL");
 
@@ -355,7 +357,7 @@ get_data_from_android_keystore(
   jstring jDescription = description ? (*env)->NewStringUTF(env, description) : NULL;
   jstring jCancel = cancel ? (*env)->NewStringUTF(env, cancel) : NULL;
 
-  jstring jResult = (jstring) (*env)->CallStaticObjectMethod(
+  jbyteArray jResult = (jbyteArray) (*env)->CallStaticObjectMethod(
     env, helperClass, mid, jName, (jlong) 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel
@@ -388,23 +390,24 @@ get_data_from_android_keystore(
     goto release_and_done;
   }
 
-  const char *res = (*env)->GetStringUTFChars(env, jResult, NULL);
-  if (!res) {
-    if (out_error && error_size) safe_copy_string("Failed to read result", out_error, error_size);
-    goto release_and_done;
-  }
-
+  jsize result_len = (*env)->GetArrayLength(env, jResult);
   if (out_data && data_size) {
-    if (safe_copy_string(res, out_data, data_size) == 0) {
+    if ((size_t) result_len <= *data_size) {
+      jbyte *bytes = (*env)->GetByteArrayElements(env, jResult, NULL);
+      if (!bytes) {
+        if (out_error && error_size) safe_copy_string("Failed to read result bytes", out_error, error_size);
+        goto release_and_done;
+      }
+      memcpy(out_data, bytes, result_len);
+      (*env)->ReleaseByteArrayElements(env, jResult, bytes, JNI_ABORT);
+      *data_size = (size_t) result_len;
       log_message("[read] success, %zu bytes", *data_size);
-
       rc = 0;
     } else {
       if (out_error && error_size) safe_copy_string("data buffer too small", out_error, error_size);
     }
   }
 
-  (*env)->ReleaseStringUTFChars(env, jResult, res);
   (*env)->DeleteLocalRef(env, jResult);
 
 release_and_done:
