@@ -12,13 +12,6 @@ import { HDKey as HDKeyEd25519 } from 'micro-key-producer/slip10.js'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { ed25519 } from '@noble/curves/ed25519.js'
 
-function decodeHexPrivateKey (hex) {
-  if (typeof hex !== 'string' || hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) {
-    throw new Error('Stored private key has invalid hex encoding')
-  }
-  return new Uint8Array(Buffer.from(hex, 'hex'))
-}
-
 /**
  * @typedef {Object} SignOptions
  * @property {string|Uint8Array} [mnemonic] - When secretType is 'mnemonic': BIP39 phrase.
@@ -63,8 +56,7 @@ export async function sign ({
   if (secretType === 'privateKey') {
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
-      const hex = Buffer.from(await binding.readData({ ...opts, name })).toString('utf8')
-      privateKey = decodeHexPrivateKey(hex)
+      privateKey = new Uint8Array(await binding.readData({ ...opts, name }))
     }
     if (curve === 'ed25519') {
       return ed25519.sign(data, privateKey)
@@ -113,8 +105,7 @@ export async function getPublicKey ({
   if (secretType === 'privateKey') {
     let privateKey = mnemonic
     if (typeof privateKey === 'undefined') {
-      const hex = Buffer.from(await binding.readData({ ...opts, name })).toString('utf8')
-      privateKey = decodeHexPrivateKey(hex)
+      privateKey = new Uint8Array(await binding.readData({ ...opts, name }))
     }
     if (curve === 'ed25519') {
       return ed25519.getPublicKey(privateKey)
@@ -241,10 +232,7 @@ export function importPrivateKey ({
     return Promise.reject(new Error('privateKey must be a Uint8Array'))
   }
 
-  // Hex-encode to avoid null-byte truncation in the C string pipeline
-  const hex = Buffer.from(privateKey).toString('hex')
-  const hexBytes = Buffer.from(hex, 'utf8')
-  return binding.storeData(hexBytes.buffer, hexBytes.byteOffset, hexBytes.byteLength, { ...opts, name })
+  return binding.storeData(privateKey.buffer, privateKey.byteOffset, privateKey.byteLength, { ...opts, name })
 }
 
 /**
@@ -254,10 +242,7 @@ export function importPrivateKey ({
  */
 export function readPrivateKey ({ name = 'private_key', opts = {} } = {}) {
   return binding.readData({ ...opts, name })
-    .then(arrayBuffer => {
-      const hex = Buffer.from(arrayBuffer).toString('utf8')
-      return decodeHexPrivateKey(hex)
-    })
+    .then(arrayBuffer => new Uint8Array(arrayBuffer))
 }
 
 /**
@@ -297,8 +282,7 @@ export class Signer {
     if (!this._mnemonic) {
       const bytes = await binding.readData({ ...this._opts, name: this._name })
       if (this._secretType === 'privateKey') {
-        const hex = Buffer.from(bytes).toString('utf8')
-        this._mnemonic = Buffer.from(decodeHexPrivateKey(hex))
+        this._mnemonic = Buffer.from(bytes)
       } else {
         this._mnemonic = Buffer.from(bytes)
       }

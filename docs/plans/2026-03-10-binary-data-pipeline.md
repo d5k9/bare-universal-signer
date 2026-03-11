@@ -110,14 +110,14 @@ Key changes:
 
 ### Task 6: Remove JS hex-encoding workaround
 
-- [ ] In `importPrivateKey()`: pass `privateKey` bytes directly to `binding.storeData()` without hex encoding (remove lines ~244-246)
-- [ ] In `readPrivateKey()`: return raw bytes from `binding.readData()` without hex decoding (remove `decodeHexPrivateKey`)
-- [ ] In `sign()` (`secretType === 'privateKey'` path): read raw bytes directly, remove hex decoding (lines ~66-67)
-- [ ] In `getPublicKey()` (`secretType === 'privateKey'` path): same — remove hex decoding (lines ~116-117)
-- [ ] In `Signer._ensureUnlocked()` (`secretType === 'privateKey'` path): remove hex decoding (lines ~300-301)
-- [ ] Remove `decodeHexPrivateKey()` function (lines ~15-20) if no longer referenced
-- [ ] Write tests for binary round-trip: store raw 32-byte key with `0x00` bytes, read it back, verify identical
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] In `importPrivateKey()`: pass `privateKey` bytes directly to `binding.storeData()` without hex encoding (remove lines ~244-246)
+- [x] In `readPrivateKey()`: return raw bytes from `binding.readData()` without hex decoding (remove `decodeHexPrivateKey`)
+- [x] In `sign()` (`secretType === 'privateKey'` path): read raw bytes directly, remove hex decoding (lines ~66-67)
+- [x] In `getPublicKey()` (`secretType === 'privateKey'` path): same — remove hex decoding (lines ~116-117)
+- [x] In `Signer._ensureUnlocked()` (`secretType === 'privateKey'` path): remove hex decoding (lines ~300-301)
+- [x] Remove `decodeHexPrivateKey()` function (lines ~15-20) if no longer referenced
+- [x] Write tests for binary round-trip: store raw 32-byte key with `0x00` bytes, read it back, verify identical
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 7: Verify acceptance criteria
 
