@@ -299,7 +299,7 @@ get_data_from_keystore(char *out_data, size_t *data_size, char *out_error, size_
 }
 
 int
-store_data_in_keystore(const char *data, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
+store_data_in_keystore(const char *data, size_t data_len, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
   bool require_bio = opts && opts->require_biometric;
   bool allow_cred = opts && opts->allow_device_credential;
@@ -311,13 +311,13 @@ store_data_in_keystore(const char *data, char *out_error, size_t *error_size, ba
   const char *name = opts ? opts->name : NULL;
 
   return store_data_in_android_keystore(
-    data, name, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+    data, data_len, name, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
   );
 #elif defined(__APPLE__)
   const char *name = opts ? opts->name : NULL;
   const char *service = (opts && opts->service) ? opts->service : NULL;
   const char *access_control = (opts && opts->access_control) ? opts->access_control : NULL;
-  return store_data_in_apple_keychain(data, name, service, access_control, out_error, error_size);
+  return store_data_in_apple_keychain(data, data_len, name, service, access_control, out_error, error_size);
 #else
   if (out_error != NULL && error_size != NULL) {
     const char *msg = "storing data in the keystore is not implemented on this platform";
@@ -632,6 +632,7 @@ typedef struct {
   js_deferred_t *deferred;
   bare_signer_biometric_opts_t* opts;
   char data[bare_signer_DATA_LEN];
+  size_t data_len;
   char* error_msg;
 } bare_signer_store_data_work_context_t;
 
@@ -641,7 +642,7 @@ bare_signer_store_data_async_do(uv_work_t *req) {
 
   char error_msg[bare_signer_MAX_ERROR_LEN] = {0};
   size_t error_len = bare_signer_MAX_ERROR_LEN;
-  int err = store_data_in_keystore(ctx->data, error_msg, &error_len, ctx->opts);
+  int err = store_data_in_keystore(ctx->data, ctx->data_len, error_msg, &error_len, ctx->opts);
   if (err != 0) {
     ctx->error_msg = strdup(error_msg);
     return;
@@ -795,7 +796,7 @@ bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
   ctx->env = env;
   ctx->deferred = deferred;
   memcpy(ctx->data, (unsigned char *)data_buffer + offset, data_len);
-  ctx->data[data_len] = '\0';
+  ctx->data_len = data_len;
   ctx->opts = opts;
   opts = NULL;
 

@@ -13,6 +13,7 @@ log_message(const char *format, ...);
 int
 store_data_in_apple_keychain(
   const char *data,
+  size_t data_len,
   const char *name,         // entry identifier; maps to kSecAttrAccount
   const char *service,      // NULL for default (bundle ID)
   const char *access_control, // "UserPresence", "BiometryAny", "BiometryCurrentSet", NULL for default
@@ -48,6 +49,7 @@ delete_data_from_apple_keychain(
 int
 store_data_in_android_keystore(
   const char *data,
+  size_t data_len,
   const char *name,
   bool require_biometric,
   bool allow_device_credential,

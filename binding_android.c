@@ -111,6 +111,7 @@ find_app_class(JNIEnv *env, const char *class_name) {
 int
 store_data_in_android_keystore(
   const char *data,
+  size_t data_len,
   const char *name,
   bool require_biometric,
   bool allow_device_credential,

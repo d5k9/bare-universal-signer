@@ -69,6 +69,7 @@ map_access_control_string(const char *access_control_str) {
 int
 store_data_in_apple_keychain(
   const char *data,
+  size_t data_len,
   const char *name,
   const char *service_param,
   const char *access_control_str,
