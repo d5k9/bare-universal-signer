@@ -20,8 +20,8 @@ class SecureDataHelper private constructor() {
         }
     }
 
-    fun saveEncryptedTextSync(
-        text: String,
+    fun saveEncryptedDataSync(
+        data: ByteArray,
         name: String,
         timeoutSeconds: Long = 60,
         requireBiometric: Boolean = true,
@@ -34,17 +34,17 @@ class SecureDataHelper private constructor() {
 
         Log.d(
             "SecureDataHelper",
-            "saveEncryptedTextSync called with text length: ${text.length}, name: $name"
+            "saveEncryptedDataSync called with data length: ${data.size}, name: $name"
         )
 
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            throw IllegalStateException("saveEncryptedTextSync() must not be called on the main thread")
+            throw IllegalStateException("saveEncryptedDataSync() must not be called on the main thread")
         }
         if (activity == null || biometricHelper == null) {
             throw IllegalStateException("Security components not initialized")
         }
-        if (text.isEmpty()) {
-            throw IllegalArgumentException("Text cannot be empty")
+        if (data.isEmpty()) {
+            throw IllegalArgumentException("Data cannot be empty")
         }
         if (!biometricHelper!!.canAuthenticate()) {
             throw IllegalStateException("Please set up a screen lock (PIN/password/biometric) in device settings first")
@@ -68,8 +68,8 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = { c ->
                         try {
-                            storage.saveEncryptedText(c, text)
-                            Log.d("SecureDataHelper", "Text saved successfully")
+                            storage.saveEncryptedData(c, data)
+                            Log.d("SecureDataHelper", "Data saved successfully")
                         } catch (e: Exception) {
                             error = Exception("Failed to save: ${e.message}", e)
                             Log.e("SecureDataHelper", "Save failed", e)
@@ -97,7 +97,7 @@ class SecureDataHelper private constructor() {
     }
 
     @Throws(Exception::class)
-    fun getDecryptedTextSync(
+    fun getDecryptedDataSync(
         name: String,
         timeoutSeconds: Long = 60,
         requireBiometric: Boolean = true,
@@ -106,10 +106,10 @@ class SecureDataHelper private constructor() {
         subtitle: String? = null,
         description: String? = null,
         cancel: String? = null,
-    ): String {
+    ): ByteArray {
 
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            throw IllegalStateException("getDecryptedTextSync() must not be called on the main thread")
+            throw IllegalStateException("getDecryptedDataSync() must not be called on the main thread")
         }
         if (activity == null || biometricHelper == null) {
             throw IllegalStateException("Security components not initialized")
@@ -124,7 +124,7 @@ class SecureDataHelper private constructor() {
         }
 
         val latch = CountDownLatch(1)
-        var result: String? = null
+        var result: ByteArray? = null
         var error: Exception? = null
 
         Handler(Looper.getMainLooper()).post {
@@ -140,8 +140,8 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = { authenticatedCipher ->
                         try {
-                            result = storage.decryptText(authenticatedCipher)
-                            Log.d("SecureDataHelper", "Text decrypted successfully")
+                            result = storage.decryptData(authenticatedCipher)
+                            Log.d("SecureDataHelper", "Data decrypted successfully")
                         } catch (e: Exception) {
                             error = Exception("Failed to decrypt: ${e.message}", e)
                             Log.e("SecureDataHelper", "Decrypt failed", e)
@@ -273,8 +273,8 @@ class SecureDataHelper private constructor() {
         }
 
         @JvmStatic
-        fun saveEncryptedTextNative(
-            text: String,
+        fun saveEncryptedDataNative(
+            data: ByteArray,
             name: String,
             timeoutSeconds: Long = 60,
             requireBiometric: Boolean,
@@ -284,8 +284,8 @@ class SecureDataHelper private constructor() {
             description: String?,
             cancel: String?
         ) {
-            getInstance().saveEncryptedTextSync(
-                text,
+            getInstance().saveEncryptedDataSync(
+                data,
                 name,
                 timeoutSeconds,
                 requireBiometric,
@@ -299,7 +299,7 @@ class SecureDataHelper private constructor() {
 
         @JvmStatic
         @Throws(Exception::class)
-        fun getDecryptedTextNative(
+        fun getDecryptedDataNative(
             name: String,
             timeoutSeconds: Long = 60,
             requireBiometric: Boolean,
@@ -308,8 +308,8 @@ class SecureDataHelper private constructor() {
             subtitle: String?,
             description: String?,
             cancel: String?
-        ): String {
-            return getInstance().getDecryptedTextSync(
+        ): ByteArray {
+            return getInstance().getDecryptedDataSync(
                 name,
                 timeoutSeconds,
                 requireBiometric,

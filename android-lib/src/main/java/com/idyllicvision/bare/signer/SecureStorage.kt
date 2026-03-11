@@ -75,8 +75,8 @@ class SecureStorage(private val context: Context, entryName: String) {
         return cipher
     }
 
-    fun saveEncryptedText(cipher: Cipher, text: String) {
-        val encrypted = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
+    fun saveEncryptedData(cipher: Cipher, data: ByteArray) {
+        val encrypted = cipher.doFinal(data)
         val iv = cipher.iv
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -87,14 +87,13 @@ class SecureStorage(private val context: Context, entryName: String) {
         }
     }
 
-    fun decryptText(cipher: Cipher): String {
+    fun decryptData(cipher: Cipher): ByteArray {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val encryptedString = prefs.getString(encryptedDataKey, null)
             ?: throw IllegalStateException("No encrypted data found")
 
         val encrypted = Base64.decode(encryptedString, Base64.DEFAULT)
-        val decrypted = cipher.doFinal(encrypted)
-        return String(decrypted, Charsets.UTF_8)
+        return cipher.doFinal(encrypted)
     }
 
     fun hasStoredData(): Boolean {

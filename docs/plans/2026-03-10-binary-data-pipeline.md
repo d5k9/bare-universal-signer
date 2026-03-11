@@ -97,16 +97,16 @@ Key changes:
 
 ### Task 5: Kotlin — switch from `String` to `ByteArray`
 
-- [ ] In `SecureStorage.kt`: change `saveEncryptedText(cipher, text: String)` to `saveEncryptedData(cipher, data: ByteArray)`
-- [ ] Remove `text.toByteArray(Charsets.UTF_8)` — encrypt `data` directly with `cipher.doFinal(data)`
-- [ ] Change `decryptText(cipher): String` to `decryptData(cipher): ByteArray`
-- [ ] Remove `String(decrypted, Charsets.UTF_8)` — return `cipher.doFinal(encrypted)` directly
-- [ ] In `SecureDataHelper.kt`: change `saveEncryptedTextSync(text: String, ...)` to `saveEncryptedDataSync(data: ByteArray, ...)`
-- [ ] Change `text.isEmpty()` validation to `data.isEmpty()`
-- [ ] Change `getDecryptedTextSync(...): String` to `getDecryptedDataSync(...): ByteArray`
-- [ ] Update `saveEncryptedTextNative` → `saveEncryptedDataNative`: change `text: String` to `data: ByteArray`
-- [ ] Update `getDecryptedTextNative` → `getDecryptedDataNative`: change return type from `String` to `ByteArray`
-- [ ] Run `./build-android-lib.sh` — must compile
+- [x] In `SecureStorage.kt`: change `saveEncryptedText(cipher, text: String)` to `saveEncryptedData(cipher, data: ByteArray)`
+- [x] Remove `text.toByteArray(Charsets.UTF_8)` — encrypt `data` directly with `cipher.doFinal(data)`
+- [x] Change `decryptText(cipher): String` to `decryptData(cipher): ByteArray`
+- [x] Remove `String(decrypted, Charsets.UTF_8)` — return `cipher.doFinal(encrypted)` directly
+- [x] In `SecureDataHelper.kt`: change `saveEncryptedTextSync(text: String, ...)` to `saveEncryptedDataSync(data: ByteArray, ...)`
+- [x] Change `text.isEmpty()` validation to `data.isEmpty()`
+- [x] Change `getDecryptedTextSync(...): String` to `getDecryptedDataSync(...): ByteArray`
+- [x] Update `saveEncryptedTextNative` → `saveEncryptedDataNative`: change `text: String` to `data: ByteArray`
+- [x] Update `getDecryptedTextNative` → `getDecryptedDataNative`: change return type from `String` to `ByteArray`
+- [x] Run `./build-android-lib.sh` — must compile
 
 ### Task 6: Remove JS hex-encoding workaround
 
