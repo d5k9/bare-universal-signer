@@ -78,11 +78,11 @@ Key changes:
 
 ### Task 3: Apple — use explicit length instead of `strlen()`
 
-- [ ] In `store_data_in_apple_keychain()`: add `size_t data_len` parameter, use it in `CFDataCreate()` instead of `strlen(data)` (line ~116)
-- [ ] In `store_data_in_apple_keychain()`: replace `strlen(data) == 0` check with `data_len == 0` (line ~80)
-- [ ] In `get_data_from_apple_keychain()`: set `*data_size = len` (byte count, not `len + 1`) and remove null-termination of `out_data` (line ~273)
-- [ ] Write tests: store and retrieve 32 random bytes containing `0x00` via `importPrivateKey`/`readPrivateKey` (after JS hex removal in Task 6, test binary round-trip at C level for now)
-- [ ] Run `./rebuild.sh && npm test` — must pass
+- [x] In `store_data_in_apple_keychain()`: add `size_t data_len` parameter, use it in `CFDataCreate()` instead of `strlen(data)` (line ~116)
+- [x] In `store_data_in_apple_keychain()`: replace `strlen(data) == 0` check with `data_len == 0` (line ~80)
+- [x] In `get_data_from_apple_keychain()`: set `*data_size = len` (byte count, not `len + 1`) and remove null-termination of `out_data` (line ~273)
+- [x] Write tests: store and retrieve 32 random bytes containing `0x00` via `importPrivateKey`/`readPrivateKey` (after JS hex removal in Task 6, test binary round-trip at C level for now)
+- [x] Run `./rebuild.sh && npm test` — must pass
 
 ### Task 4: Android JNI — switch from `jstring` to `jbyteArray` for data
 

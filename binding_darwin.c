@@ -78,7 +78,7 @@ store_data_in_apple_keychain(
 ) {
   int rc = -1;
 
-  if (data == NULL || strlen(data) == 0) {
+  if (data == NULL || data_len == 0) {
     safe_copy_string("data is NULL or empty", error_msg, error_size);
     return -1;
   }
@@ -114,7 +114,7 @@ store_data_in_apple_keychain(
     goto cleanup;
   }
 
-  value = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)data, strlen(data));
+  value = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)data, data_len);
   if (value == NULL) {
     safe_copy_string("CFDataCreate failed", error_msg, error_size);
     goto cleanup;
@@ -184,7 +184,7 @@ cleanup:
 
 // Returns 0 on success, -1 on error
 // On input: *data_size and *error_size contain buffer sizes
-// On output: *data_size and *error_size contain actual bytes written (including null terminator)
+// On output: *data_size contains actual bytes written, *error_size includes null terminator
 int
 get_data_from_apple_keychain(
   char *out_data,
@@ -265,13 +265,12 @@ get_data_from_apple_keychain(
   CFIndex len = CFDataGetLength(data);
   const UInt8 *bytes = CFDataGetBytePtr(data);
 
-  if (len > *data_size - 1) {
+  if ((size_t) len > *data_size) {
     safe_copy_string("Output buffer too small", error_msg, error_size);
     goto cleanup;
   }
 
   memcpy(out_data, bytes, len);
-  out_data[len] = '\0';
   *data_size = len;
   // printf("[C] keychain item read (%ld bytes): %.*s\n", (long) len, (int) len, (const char *) bytes);
 

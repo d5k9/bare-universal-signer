@@ -311,6 +311,23 @@ storageTest('importPrivateKey stores raw bytes, readPrivateKey retrieves them un
   await deletePrivateKey({ name })
 })
 
+storageTest('binary round-trip: 32 bytes with embedded 0x00 survive storage', async (t) => {
+  const name = 'test_pk_nullbytes'
+  const privateKey = new Uint8Array(32)
+  privateKey[0] = 0x00
+  privateKey[1] = 0xff
+  privateKey[2] = 0x00
+  privateKey[3] = 0x00
+  privateKey[15] = 0xab
+  privateKey[16] = 0x00
+  privateKey[31] = 0x01
+  await importPrivateKey({ privateKey, name })
+  const retrieved = await readPrivateKey({ name })
+  t.is(retrieved.length, 32, 'retrieved length must match original')
+  t.alike(retrieved, privateKey)
+  await deletePrivateKey({ name })
+})
+
 storageTest('store two mnemonics under different names, read both back correctly', async (t) => {
   const name1 = 'test_mn_one'
   const name2 = 'test_mn_two'
