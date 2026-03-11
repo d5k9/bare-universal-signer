@@ -281,11 +281,7 @@ export class Signer {
   async _ensureUnlocked () {
     if (!this._mnemonic) {
       const bytes = await binding.readData({ ...this._opts, name: this._name })
-      if (this._secretType === 'privateKey') {
-        this._mnemonic = Buffer.from(bytes)
-      } else {
-        this._mnemonic = Buffer.from(bytes)
-      }
+      this._mnemonic = Buffer.from(bytes)
     }
     this._resetAutoLockTimer()
   }

@@ -82,35 +82,6 @@ bare_signer_js_unpack_str(js_env_t *env, js_value_t *src, char **dst, bare_signe
   return 0;
 }
 
-int
-bare_signer_js_unpack_bool(js_env_t *env, js_value_t *src, bool *dst, bare_signer_error_t *error) {
-  int e;
-
-  if (dst == NULL) {
-    if (error != NULL && error->message_len > 0) {
-      snprintf(error->message, error->message_len, "dst is NULL");
-    }
-    return -1;
-  }
-
-  *dst = false;
-
-  bool ok;
-  e = js_is_boolean(env, src, &ok);
-  assert(e == 0);
-  if (!ok) {
-    if (error != NULL && error->message_len > 0) {
-      snprintf(error->message, error->message_len, "JS value is not a boolean");
-    }
-    return -1;
-  }
-
-  e = js_get_value_bool(env, src, dst);
-  assert(e == 0);
-
-  return 0;
-}
-
 bare_signer_biometric_opts_t*
 bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer_error_t *error) {
   bare_signer_biometric_opts_t *opts = calloc(1, sizeof(bare_signer_biometric_opts_t));
@@ -771,8 +742,8 @@ bare_signer_store_data(js_env_t *env, js_callback_info_t *info) {
     goto cleanup;
   }
 
-  if ((size_t)data_len >= bare_signer_DATA_LEN) {
-    snprintf(error_msg2, sizeof(error_msg2), "data too long (max %d bytes)", bare_signer_DATA_LEN - 1);
+  if ((size_t)data_len > bare_signer_DATA_LEN) {
+    snprintf(error_msg2, sizeof(error_msg2), "data too long (max %d bytes)", bare_signer_DATA_LEN);
     js_reject_deferred(env, deferred, mk_error(env, "STORE_DATA_ERROR", error_msg2));
     goto cleanup;
   }

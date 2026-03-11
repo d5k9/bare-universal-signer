@@ -283,17 +283,21 @@ delete_data_from_android_keystore(
     (*env)->ExceptionClear(env);
 
     jclass thr = (*env)->FindClass(env, "java/lang/Throwable");
-    jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
-    jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
-    const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
-    if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
-    log_message("[delete] exception: %s", msg);
+    if (thr) {
+      jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
+      jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
+      const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
+      if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
+      log_message("[delete] exception: %s", msg);
 
-    if (msgStr) {
-      (*env)->ReleaseStringUTFChars(env, msgStr, msg);
-      (*env)->DeleteLocalRef(env, msgStr);
+      if (msgStr) {
+        (*env)->ReleaseStringUTFChars(env, msgStr, msg);
+        (*env)->DeleteLocalRef(env, msgStr);
+      }
+      (*env)->DeleteLocalRef(env, thr);
+    } else {
+      if (out_error && error_size) safe_copy_string("Unknown exception", out_error, error_size);
     }
-    if (thr) (*env)->DeleteLocalRef(env, thr);
     if (ex) (*env)->DeleteLocalRef(env, ex);
     goto release_and_done;
   }
@@ -368,17 +372,21 @@ get_data_from_android_keystore(
     (*env)->ExceptionClear(env);
 
     jclass thr = (*env)->FindClass(env, "java/lang/Throwable");
-    jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
-    jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
-    const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
-    if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
-    log_message("[read] exception: %s", msg);
+    if (thr) {
+      jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
+      jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
+      const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
+      if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
+      log_message("[read] exception: %s", msg);
 
-    if (msgStr) {
-      (*env)->ReleaseStringUTFChars(env, msgStr, msg);
-      (*env)->DeleteLocalRef(env, msgStr);
+      if (msgStr) {
+        (*env)->ReleaseStringUTFChars(env, msgStr, msg);
+        (*env)->DeleteLocalRef(env, msgStr);
+      }
+      (*env)->DeleteLocalRef(env, thr);
+    } else {
+      if (out_error && error_size) safe_copy_string("Unknown exception", out_error, error_size);
     }
-    if (thr) (*env)->DeleteLocalRef(env, thr);
     if (ex) (*env)->DeleteLocalRef(env, ex);
     goto release_and_done;
   }

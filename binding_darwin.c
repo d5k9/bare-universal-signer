@@ -8,23 +8,6 @@
 const char *SIGNER_DEFAULT_SERVICE = "bare-signer-service";
 const char *SIGNER_DEFAULT_ACCOUNT = "mnemonic";
 
-static char *
-dup_osstatus_message(OSStatus status) {
-  CFStringRef message = SecCopyErrorMessageString(status, NULL);
-  if (message != NULL) {
-    char buffer[256];
-    if (CFStringGetCString(message, buffer, sizeof(buffer), kCFStringEncodingUTF8)) {
-      CFRelease(message);
-      return strdup(buffer);
-    }
-    CFRelease(message);
-  }
-
-  char fallback[64];
-  snprintf(fallback, sizeof(fallback), "keychain error (%d)", (int) status);
-  return strdup(fallback);
-}
-
 static int
 copy_osstatus_message(OSStatus status, char *dest, size_t *dest_size) {
   if (dest == NULL || dest_size == NULL || *dest_size == 0) {
