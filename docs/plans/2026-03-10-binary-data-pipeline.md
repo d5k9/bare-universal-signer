@@ -130,8 +130,8 @@ Key changes:
 
 ### Task 8: [Final] Update documentation
 
-- [ ] Update TypeScript declarations if any signatures changed
-- [ ] Remove any stale comments about hex encoding
+- [x] Update TypeScript declarations if any signatures changed
+- [x] Remove any stale comments about hex encoding
 
 ## Technical Details
 
