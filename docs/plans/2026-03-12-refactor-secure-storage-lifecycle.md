@@ -38,19 +38,19 @@ Two related changes: (1) Refactor SecureStorage so entryName is a method paramet
 **Files:**
 - Modify: `android-lib/src/main/java/com/idyllicvision/bare/signer/SecureDataHelper.kt`
 
-- [ ] Replace `storageCache: ConcurrentHashMap<String, SecureStorage>` with a single `storage: SecureStorage?` field
-- [ ] Remove `getStorage(name)` method
-- [ ] Update all instance methods to pass `name` directly to SecureStorage method calls
-- [ ] Rework `initialize(activity)` companion method:
+- [x] Replace `storageCache: ConcurrentHashMap<String, SecureStorage>` with a single `storage: SecureStorage?` field
+- [x] Remove `getStorage(name)` method
+- [x] Update all instance methods to pass `name` directly to SecureStorage method calls
+- [x] Rework `initialize(activity)` companion method:
   - Accept only `activity: FragmentActivity`
   - Use `synchronized(this)` for thread safety
   - If already initialized (activity is set), tear down first: set biometricHelper and storage to null
   - Construct new `BiometricHelper(activity)` and `SecureStorage(activity.applicationContext)` internally
   - Store the new activity, biometricHelper, and storage
-- [ ] Add `deinitialize()` companion method:
+- [x] Add `deinitialize()` companion method:
   - Use `synchronized(this)` for thread safety
   - Set biometricHelper, storage, and activity to null on the instance
-- [ ] Run project test suite
+- [x] Run project test suite
 
 ### Task 3: Update callers and documentation
 
