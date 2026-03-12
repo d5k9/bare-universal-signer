@@ -77,8 +77,9 @@ class BiometricHelper(private val activity: FragmentActivity) {
                 }
 
                 override fun onAuthenticationFailed() {
+                    // Non-terminal: prompt stays open for retry (e.g. wrong finger).
+                    // Only onAuthenticationError is terminal.
                     super.onAuthenticationFailed()
-                    onError("Authentication failed")
                 }
             }
         )
