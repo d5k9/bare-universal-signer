@@ -240,8 +240,8 @@ mk_error(js_env_t *env, const char *code_str, const char *msg_str) {
 int
 get_data_from_keystore(char *out_data, size_t *data_size, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
-  bool require_bio = opts && opts->require_biometric;
-  bool allow_cred = opts && opts->allow_device_credential;
+  bool require_biometric = opts && opts->require_biometric;
+  bool allow_device_credential = opts && opts->allow_device_credential;
   const char *title = opts ? opts->title : NULL;
   const char *subtitle = opts ? opts->subtitle : NULL;
   const char *description = opts ? opts->description : NULL;
@@ -250,7 +250,7 @@ get_data_from_keystore(char *out_data, size_t *data_size, char *out_error, size_
   const char *name = opts ? opts->name : NULL;
 
   return get_data_from_android_keystore(
-    out_data, data_size, name, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+    out_data, data_size, name, require_biometric, allow_device_credential, title, subtitle, description, cancel, out_error, error_size
   );
 #elif defined(__APPLE__)
   const char *name = (opts && opts->name) ? opts->name : NULL;
@@ -272,8 +272,8 @@ get_data_from_keystore(char *out_data, size_t *data_size, char *out_error, size_
 int
 store_data_in_keystore(const char *data, size_t data_len, char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
-  bool require_bio = opts && opts->require_biometric;
-  bool allow_cred = opts && opts->allow_device_credential;
+  bool require_biometric = opts && opts->require_biometric;
+  bool allow_device_credential = opts && opts->allow_device_credential;
   const char *title = opts ? opts->title : NULL;
   const char *subtitle = opts ? opts->subtitle : NULL;
   const char *description = opts ? opts->description : NULL;
@@ -282,7 +282,7 @@ store_data_in_keystore(const char *data, size_t data_len, char *out_error, size_
   const char *name = opts ? opts->name : NULL;
 
   return store_data_in_android_keystore(
-    data, data_len, name, require_bio, allow_cred, title, subtitle, description, cancel, out_error, error_size
+    data, data_len, name, require_biometric, allow_device_credential, title, subtitle, description, cancel, out_error, error_size
   );
 #elif defined(__APPLE__)
   const char *name = opts ? opts->name : NULL;
@@ -303,8 +303,8 @@ store_data_in_keystore(const char *data, size_t data_len, char *out_error, size_
 int
 delete_data_from_keystore(char *out_error, size_t *error_size, bare_signer_biometric_opts_t* opts) {
 #ifdef __ANDROID__
-  bool require_bio = opts && opts->require_biometric;
-  bool allow_cred = opts && opts->allow_device_credential;
+  bool require_biometric = opts && opts->require_biometric;
+  bool allow_device_credential = opts && opts->allow_device_credential;
   const char *title = opts ? opts->title : NULL;
   const char *subtitle = opts ? opts->subtitle : NULL;
   const char *description = opts ? opts->description : NULL;
@@ -315,7 +315,7 @@ delete_data_from_keystore(char *out_error, size_t *error_size, bare_signer_biome
   const char *name = opts ? opts->name : NULL;
 
   return delete_data_from_android_keystore(
-    name, require_bio, allow_cred, title, subtitle, description, cancel, preserve_key, out_error, error_size
+    name, require_biometric, allow_device_credential, title, subtitle, description, cancel, preserve_key, out_error, error_size
   );
 #elif defined(__APPLE__)
   const char *name = opts ? opts->name : NULL;
