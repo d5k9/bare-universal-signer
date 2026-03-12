@@ -2,7 +2,6 @@
 
 #include <jni.h>
 #include <dlfcn.h>
-#include <android/log.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
