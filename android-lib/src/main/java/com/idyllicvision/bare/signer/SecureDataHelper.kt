@@ -9,9 +9,12 @@ import java.util.concurrent.TimeUnit
 
 class SecureDataHelper private constructor() {
 
-    private var activity: FragmentActivity? = null
-    private var storage: SecureStorage? = null
-    private var biometricHelper: BiometricHelper? = null
+    @Volatile private var activity: FragmentActivity? = null
+    @Volatile private var storage: SecureStorage? = null
+    @Volatile private var biometricHelper: BiometricHelper? = null
+    // Incremented on initialize/deinitialize so in-flight operations
+    // can detect that lifecycle state changed beneath them.
+    @Volatile private var generation: Long = 0
 
     fun saveEncryptedDataSync(
         data: ByteArray,
@@ -33,25 +36,31 @@ class SecureDataHelper private constructor() {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw IllegalStateException("saveEncryptedDataSync() must not be called on the main thread")
         }
-        if (activity == null || biometricHelper == null || storage == null) {
+        val gen = generation
+        val bio = biometricHelper
+        val stor = storage
+        if (activity == null || bio == null || stor == null) {
             throw IllegalStateException("Security components not initialized")
         }
         if (data.isEmpty()) {
             throw IllegalArgumentException("Data cannot be empty")
         }
-        if (!biometricHelper!!.canAuthenticate(requireBiometric, allowDeviceCredential)) {
+        if (!bio.canAuthenticate(requireBiometric, allowDeviceCredential)) {
             throw IllegalStateException("Please set up a screen lock (PIN/password/biometric) in device settings first")
         }
-
-        val stor = storage!!
         val latch = CountDownLatch(1)
         var error: Exception? = null
 
         Handler(Looper.getMainLooper()).post {
+            if (generation != gen) {
+                error = Exception("Security components reinitialized during operation")
+                latch.countDown()
+                return@post
+            }
             try {
                 val cipher = stor.getEncryptCipher()
 
-                biometricHelper!!.showBiometricPrompt(
+                bio.showBiometricPrompt(
                     cipher = cipher,
                     title = title ?: "Authenticate to Save",
                     subtitle = subtitle ?: "Confirm your identity to encrypt and save the text",
@@ -61,6 +70,9 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = { c ->
                         try {
+                            if (generation != gen) {
+                                throw Exception("Security components reinitialized during operation")
+                            }
                             stor.saveEncryptedData(c, data, name)
                             Log.d("SecureDataHelper", "Data saved successfully")
                         } catch (e: Exception) {
@@ -104,26 +116,31 @@ class SecureDataHelper private constructor() {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw IllegalStateException("getDecryptedDataSync() must not be called on the main thread")
         }
-        if (activity == null || biometricHelper == null || storage == null) {
+        val gen = generation
+        val bio = biometricHelper
+        val stor = storage
+        if (activity == null || bio == null || stor == null) {
             throw IllegalStateException("Security components not initialized")
         }
-        if (!biometricHelper!!.canAuthenticate(requireBiometric, allowDeviceCredential)) {
+        if (!bio.canAuthenticate(requireBiometric, allowDeviceCredential)) {
             throw IllegalStateException("Please set up a screen lock (PIN/password/biometric) in device settings first")
         }
-
-        val stor = storage!!
         if (!stor.hasStoredData(name)) {
             throw IllegalStateException("No encrypted data found. Please save text first.")
         }
-
         val latch = CountDownLatch(1)
         var result: ByteArray? = null
         var error: Exception? = null
 
         Handler(Looper.getMainLooper()).post {
+            if (generation != gen) {
+                error = Exception("Security components reinitialized during operation")
+                latch.countDown()
+                return@post
+            }
             try {
                 val cipher = stor.getDecryptCipher(name)
-                biometricHelper!!.showBiometricPrompt(
+                bio.showBiometricPrompt(
                     cipher = cipher,
                     title = title ?: "Authenticate to Load",
                     subtitle = subtitle ?: "Confirm your identity to decrypt and load the text",
@@ -133,6 +150,9 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = { authenticatedCipher ->
                         try {
+                            if (generation != gen) {
+                                throw Exception("Security components reinitialized during operation")
+                            }
                             result = stor.decryptData(authenticatedCipher, name)
                             Log.d("SecureDataHelper", "Data decrypted successfully")
                         } catch (e: Exception) {
@@ -178,11 +198,11 @@ class SecureDataHelper private constructor() {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw IllegalStateException("deleteEncryptedTextSync() must not be called on the main thread")
         }
-        if (activity == null || biometricHelper == null || storage == null) {
+        val gen = generation
+        val stor = storage
+        if (activity == null || stor == null) {
             throw IllegalStateException("Security components not initialized")
         }
-
-        val stor = storage!!
         if (!stor.hasStoredData(name)) {
             Log.d("SecureDataHelper", "No encrypted data to delete — treat as success")
             return
@@ -193,19 +213,27 @@ class SecureDataHelper private constructor() {
         var error: Exception? = null
 
         if (!wantsPrompt) {
-            try {
+            synchronized(Companion) {
+                if (generation != gen) {
+                    throw Exception("Security components reinitialized during operation")
+                }
                 stor.clearEncryptedText(name, preserveKey)
-            } catch (e: Exception) {
-                error = e
             }
-            if (error != null) throw error
             return
         }
 
+        val bio = biometricHelper
+            ?: throw IllegalStateException("Security components not initialized")
+
         Handler(Looper.getMainLooper()).post {
+            if (generation != gen) {
+                error = Exception("Security components reinitialized during operation")
+                latch.countDown()
+                return@post
+            }
             try {
                 val cipher = stor.getEncryptCipher()
-                biometricHelper!!.showBiometricPrompt(
+                bio.showBiometricPrompt(
                     cipher = cipher,
                     title = title ?: "Authenticate to Delete",
                     subtitle = subtitle ?: "Confirm your identity to delete the stored data",
@@ -215,6 +243,9 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = {
                         try {
+                            if (generation != gen) {
+                                throw Exception("Security components reinitialized during operation")
+                            }
                             stor.clearEncryptedText(name, preserveKey)
                             Log.d("SecureDataHelper", "Encrypted data deleted successfully")
                         } catch (e: Exception) {
@@ -256,26 +287,33 @@ class SecureDataHelper private constructor() {
 
         @JvmStatic
         fun initialize(activity: FragmentActivity) {
+            check(Looper.myLooper() == Looper.getMainLooper()) {
+                "initialize() must be called on the main thread"
+            }
+            val newBio = BiometricHelper(activity)
+            val newStorage = SecureStorage(activity.applicationContext)
             synchronized(this) {
                 val helper = getInstance()
-                if (helper.activity != null) {
-                    helper.biometricHelper = null
-                    helper.storage = null
-                    helper.activity = null
-                }
+                helper.biometricHelper = null
+                helper.storage = null
                 helper.activity = activity
-                helper.biometricHelper = BiometricHelper(activity)
-                helper.storage = SecureStorage(activity.applicationContext)
+                helper.biometricHelper = newBio
+                helper.storage = newStorage
+                helper.generation++
             }
         }
 
         @JvmStatic
         fun deinitialize() {
+            check(Looper.myLooper() == Looper.getMainLooper()) {
+                "deinitialize() must be called on the main thread"
+            }
             synchronized(this) {
                 instance?.apply {
                     biometricHelper = null
                     storage = null
                     activity = null
+                    generation++
                 }
             }
         }
