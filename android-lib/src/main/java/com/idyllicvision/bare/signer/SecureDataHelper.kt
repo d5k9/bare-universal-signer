@@ -39,7 +39,7 @@ class SecureDataHelper private constructor() {
         if (data.isEmpty()) {
             throw IllegalArgumentException("Data cannot be empty")
         }
-        if (!biometricHelper!!.canAuthenticate()) {
+        if (!biometricHelper!!.canAuthenticate(requireBiometric, allowDeviceCredential)) {
             throw IllegalStateException("Please set up a screen lock (PIN/password/biometric) in device settings first")
         }
 
@@ -107,7 +107,7 @@ class SecureDataHelper private constructor() {
         if (activity == null || biometricHelper == null || storage == null) {
             throw IllegalStateException("Security components not initialized")
         }
-        if (!biometricHelper!!.canAuthenticate()) {
+        if (!biometricHelper!!.canAuthenticate(requireBiometric, allowDeviceCredential)) {
             throw IllegalStateException("Please set up a screen lock (PIN/password/biometric) in device settings first")
         }
 

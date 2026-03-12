@@ -41,6 +41,12 @@ Initialize helpers (e.g. in Application or an entry Activity):
 SecureDataHelper.initialize(this)
 ```
 
+Clean up when done (e.g. in `onDestroy`):
+
+```kotlin
+SecureDataHelper.deinitialize()
+```
+
 ## Packages
 
 - npm: `bare-signer`
