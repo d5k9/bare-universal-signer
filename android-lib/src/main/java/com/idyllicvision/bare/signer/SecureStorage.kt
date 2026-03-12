@@ -11,7 +11,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class SecureStorage(private val context: Context, entryName: String) {
+class SecureStorage(private val context: Context) {
 
     companion object {
         private const val KEY_ALIAS = "secure_text_key"
@@ -20,9 +20,6 @@ class SecureStorage(private val context: Context, entryName: String) {
         private const val GCM_TAG_LENGTH = 128
         private const val PREFS_NAME = "secure_prefs"
     }
-
-    private val encryptedDataKey = "encrypted_text_$entryName"
-    private val ivKey = "encryption_iv_$entryName"
 
     private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply {
         load(null)
@@ -61,7 +58,8 @@ class SecureStorage(private val context: Context, entryName: String) {
         return cipher
     }
 
-    fun getDecryptCipher(): Cipher {
+    fun getDecryptCipher(entryName: String): Cipher {
+        val ivKey = "encryption_iv_$entryName"
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val ivString = prefs.getString(ivKey, null)
             ?: throw IllegalStateException("No IV found")
@@ -74,7 +72,9 @@ class SecureStorage(private val context: Context, entryName: String) {
         return cipher
     }
 
-    fun saveEncryptedData(cipher: Cipher, data: ByteArray) {
+    fun saveEncryptedData(cipher: Cipher, data: ByteArray, entryName: String) {
+        val encryptedDataKey = "encrypted_text_$entryName"
+        val ivKey = "encryption_iv_$entryName"
         val encrypted = cipher.doFinal(data)
         val iv = cipher.iv
 
@@ -86,7 +86,8 @@ class SecureStorage(private val context: Context, entryName: String) {
         }
     }
 
-    fun decryptData(cipher: Cipher): ByteArray {
+    fun decryptData(cipher: Cipher, entryName: String): ByteArray {
+        val encryptedDataKey = "encrypted_text_$entryName"
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val encryptedString = prefs.getString(encryptedDataKey, null)
             ?: throw IllegalStateException("No encrypted data found")
@@ -95,13 +96,16 @@ class SecureStorage(private val context: Context, entryName: String) {
         return cipher.doFinal(encrypted)
     }
 
-    fun hasStoredData(): Boolean {
+    fun hasStoredData(entryName: String): Boolean {
+        val encryptedDataKey = "encrypted_text_$entryName"
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.contains(encryptedDataKey)
     }
 
     @Throws(Exception::class)
-    fun clearEncryptedText(preserveKey: Boolean = true) {
+    fun clearEncryptedText(entryName: String, preserveKey: Boolean = true) {
+        val encryptedDataKey = "encrypted_text_$entryName"
+        val ivKey = "encryption_iv_$entryName"
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         if (!prefs.contains(encryptedDataKey) && !prefs.contains(ivKey)) {

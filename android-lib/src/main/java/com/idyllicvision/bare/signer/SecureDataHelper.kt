@@ -16,7 +16,7 @@ class SecureDataHelper private constructor() {
 
     private fun getStorage(name: String): SecureStorage {
         return storageCache.computeIfAbsent(name) {
-            SecureStorage(activity!!.applicationContext, it)
+            SecureStorage(activity!!.applicationContext)
         }
     }
 
@@ -68,7 +68,7 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = { c ->
                         try {
-                            storage.saveEncryptedData(c, data)
+                            storage.saveEncryptedData(c, data, name)
                             Log.d("SecureDataHelper", "Data saved successfully")
                         } catch (e: Exception) {
                             error = Exception("Failed to save: ${e.message}", e)
@@ -119,7 +119,7 @@ class SecureDataHelper private constructor() {
         }
 
         val storage = getStorage(name)
-        if (!storage.hasStoredData()) {
+        if (!storage.hasStoredData(name)) {
             throw IllegalStateException("No encrypted data found. Please save text first.")
         }
 
@@ -129,7 +129,7 @@ class SecureDataHelper private constructor() {
 
         Handler(Looper.getMainLooper()).post {
             try {
-                val cipher = storage.getDecryptCipher()
+                val cipher = storage.getDecryptCipher(name)
                 biometricHelper!!.showBiometricPrompt(
                     cipher = cipher,
                     title = title ?: "Authenticate to Load",
@@ -140,7 +140,7 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = { authenticatedCipher ->
                         try {
-                            result = storage.decryptData(authenticatedCipher)
+                            result = storage.decryptData(authenticatedCipher, name)
                             Log.d("SecureDataHelper", "Data decrypted successfully")
                         } catch (e: Exception) {
                             error = Exception("Failed to decrypt: ${e.message}", e)
@@ -190,7 +190,7 @@ class SecureDataHelper private constructor() {
         }
 
         val storage = getStorage(name)
-        if (!storage.hasStoredData()) {
+        if (!storage.hasStoredData(name)) {
             Log.d("SecureDataHelper", "No encrypted data to delete — treat as success")
             return
         }
@@ -201,7 +201,7 @@ class SecureDataHelper private constructor() {
 
         if (!wantsPrompt) {
             try {
-                storage.clearEncryptedText(preserveKey)
+                storage.clearEncryptedText(name, preserveKey)
             } catch (e: Exception) {
                 error = e
             }
@@ -222,7 +222,7 @@ class SecureDataHelper private constructor() {
                     allowDeviceCredential = allowDeviceCredential,
                     onSuccess = {
                         try {
-                            storage.clearEncryptedText(preserveKey)
+                            storage.clearEncryptedText(name, preserveKey)
                             Log.d("SecureDataHelper", "Encrypted data deleted successfully")
                         } catch (e: Exception) {
                             error = Exception("Failed to delete: ${e.message}", e)
