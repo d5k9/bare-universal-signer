@@ -126,11 +126,11 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
   e = js_has_named_property(env, opts_js, "requireBiometric", &ok);
   assert(e == 0);
   if (ok) {
-    js_value_t *rb_js;
-    e = js_get_named_property(env, opts_js, "requireBiometric", &rb_js);
+    js_value_t *require_biometric_js;
+    e = js_get_named_property(env, opts_js, "requireBiometric", &require_biometric_js);
     assert(e == 0);
     bool is_bool = false;
-    e = js_is_boolean(env, rb_js, &is_bool);
+    e = js_is_boolean(env, require_biometric_js, &is_bool);
     assert(e == 0);
     if (!is_bool) {
       if (error && error->message && error->message_len) {
@@ -138,20 +138,20 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
       }
       goto cleanup;
     }
-    bool rb = false;
-    e = js_get_value_bool(env, rb_js, &rb);
+    bool require_biometric = false;
+    e = js_get_value_bool(env, require_biometric_js, &require_biometric);
     assert(e == 0);
-    opts->require_biometric = rb;
+    opts->require_biometric = require_biometric;
   }
 
   e = js_has_named_property(env, opts_js, "allowDeviceCredential", &ok);
   assert(e == 0);
   if (ok) {
-    js_value_t *adc_js;
-    e = js_get_named_property(env, opts_js, "allowDeviceCredential", &adc_js);
+    js_value_t *allow_device_credential_js;
+    e = js_get_named_property(env, opts_js, "allowDeviceCredential", &allow_device_credential_js);
     assert(e == 0);
     bool is_bool = false;
-    e = js_is_boolean(env, adc_js, &is_bool);
+    e = js_is_boolean(env, allow_device_credential_js, &is_bool);
     assert(e == 0);
     if (!is_bool) {
       if (error && error->message && error->message_len) {
@@ -159,10 +159,10 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
       }
       goto cleanup;
     }
-    bool adc = false;
-    e = js_get_value_bool(env, adc_js, &adc);
+    bool allow_device_credential = false;
+    e = js_get_value_bool(env, allow_device_credential_js, &allow_device_credential);
     assert(e == 0);
-    opts->allow_device_credential = adc;
+    opts->allow_device_credential = allow_device_credential;
   }
 
   e = js_has_named_property(env, opts_js, "title", &ok);
@@ -190,10 +190,10 @@ bare_signer_biometric_opts_parse(js_env_t* env, js_value_t *opts_js, bare_signer
   e = js_has_named_property(env, opts_js, "description", &ok);
   assert(e == 0);
   if (ok) {
-    js_value_t *desc_js;
-    e = js_get_named_property(env, opts_js, "description", &desc_js);
+    js_value_t *description_js;
+    e = js_get_named_property(env, opts_js, "description", &description_js);
     assert(e == 0);
-    if (bare_signer_js_unpack_str(env, desc_js, &opts->description, error) != 0) {
+    if (bare_signer_js_unpack_str(env, description_js, &opts->description, error) != 0) {
       goto cleanup;
     }
   }
