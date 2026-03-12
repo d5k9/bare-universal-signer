@@ -38,10 +38,7 @@ Load the native library once (e.g. in your Application or before first use):
 Initialize helpers (e.g. in Application or an entry Activity):
 
 ```kotlin
-val secureStorage = SecureStorage(this)
-val biometricHelper = BiometricHelper(this)
-
-SecureDataHelper.initialize(this, secureStorage, biometricHelper)
+SecureDataHelper.initialize(this)
 ```
 
 ## Packages

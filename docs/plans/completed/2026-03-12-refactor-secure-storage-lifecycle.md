@@ -58,8 +58,8 @@ Two related changes: (1) Refactor SecureStorage so entryName is a method paramet
 - Modify: `app/src/main/java/com/example/app2/MainActivity.kt`
 - Modify: `android-lib/README.md`
 
-- [ ] Simplify MainActivity: remove manual BiometricHelper/SecureStorage construction, call `SecureDataHelper.initialize(this)` with just the activity
-- [ ] Update README.md usage example to match new API
-- [ ] Run full test suite
-- [ ] Run linter/format check (`npm test`)
-- [ ] Move this plan to `docs/plans/completed/`
+- [x] Simplify MainActivity: remove manual BiometricHelper/SecureStorage construction, call `SecureDataHelper.initialize(this)` with just the activity
+- [x] Update README.md usage example to match new API
+- [x] Run full test suite
+- [x] Run linter/format check (`npm test`)
+- [x] Move this plan to `docs/plans/completed/`
