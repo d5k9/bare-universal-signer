@@ -1,7 +1,6 @@
 plugins {
 
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 android {
     namespace = "com.idyllicvision.bare.signer"
@@ -9,11 +8,8 @@ android {
 
     defaultConfig {
         minSdk = 29
-        consumerProguardFiles("consumer-rules.pro")
-
         externalNativeBuild {
             cmake {
-                cppFlags += ""
                 arguments += listOf("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
             }
         }
@@ -30,22 +26,12 @@ android {
         }
     }
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+    kotlin {
+        jvmToolchain(17)
     }
 }
 
@@ -54,7 +40,7 @@ val npmAndroidDir = layout.projectDirectory.dir("../libs/android")
 
 tasks.register<Copy>("copyAarToNpmAndroid") {
     dependsOn("assembleRelease")
-    val aar = file("$buildDir/outputs/aar/${project.name}-release.aar")
+    val aar = layout.buildDirectory.file("outputs/aar/${project.name}-release.aar")
     from(aar)
     into(npmAndroidDir)
     rename { "bare-signer-android.aar" }

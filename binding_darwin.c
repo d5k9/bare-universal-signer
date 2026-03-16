@@ -8,23 +8,6 @@
 const char *SIGNER_DEFAULT_SERVICE = "bare-signer-service";
 const char *SIGNER_DEFAULT_ACCOUNT = "mnemonic";
 
-static char *
-dup_osstatus_message(OSStatus status) {
-  CFStringRef message = SecCopyErrorMessageString(status, NULL);
-  if (message != NULL) {
-    char buffer[256];
-    if (CFStringGetCString(message, buffer, sizeof(buffer), kCFStringEncodingUTF8)) {
-      CFRelease(message);
-      return strdup(buffer);
-    }
-    CFRelease(message);
-  }
-
-  char fallback[64];
-  snprintf(fallback, sizeof(fallback), "keychain error (%d)", (int) status);
-  return strdup(fallback);
-}
-
 static int
 copy_osstatus_message(OSStatus status, char *dest, size_t *dest_size) {
   if (dest == NULL || dest_size == NULL || *dest_size == 0) {
@@ -67,18 +50,19 @@ map_access_control_string(const char *access_control_str) {
 }
 
 int
-store_mnemonic_in_apple_keychain(
-  const char *mnemonic,
+store_data_in_apple_keychain(
+  const char *data,
+  size_t data_len,
+  const char *name,
   const char *service_param,
-  const char *account_param,
   const char *access_control_str,
   char *error_msg,
   size_t *error_size
 ) {
   int rc = -1;
 
-  if (mnemonic == NULL || strlen(mnemonic) == 0) {
-    safe_copy_string("mnemonic is NULL or empty", error_msg, error_size);
+  if (data == NULL || data_len == 0) {
+    safe_copy_string("data is NULL or empty", error_msg, error_size);
     return -1;
   }
 
@@ -87,8 +71,8 @@ store_mnemonic_in_apple_keychain(
     ? service_param
     : SIGNER_DEFAULT_SERVICE;
 
-  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
-    ? account_param
+  const char *account_name = (name != NULL && strlen(name) > 0)
+    ? name
     : SIGNER_DEFAULT_ACCOUNT;
 
   SecAccessControlCreateFlags access_flags = map_access_control_string(access_control_str);
@@ -113,7 +97,7 @@ store_mnemonic_in_apple_keychain(
     goto cleanup;
   }
 
-  value = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)mnemonic, strlen(mnemonic));
+  value = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)data, data_len);
   if (value == NULL) {
     safe_copy_string("CFDataCreate failed", error_msg, error_size);
     goto cleanup;
@@ -182,14 +166,14 @@ cleanup:
 }
 
 // Returns 0 on success, -1 on error
-// On input: *mnemonic_size and *error_size contain buffer sizes
-// On output: *mnemonic_size and *error_size contain actual bytes written (including null terminator)
+// On input: *data_size and *error_size contain buffer sizes
+// On output: *data_size contains actual bytes written, *error_size includes null terminator
 int
-get_mnemonic_from_apple_keychain(
-  char *out_mnemonic,
-  size_t *mnemonic_size,
+get_data_from_apple_keychain(
+  char *out_data,
+  size_t *data_size,
+  const char *name,
   const char *service_param,
-  const char *account_param,
   const char *title_param,
   char *error_msg,
   size_t *error_size
@@ -203,7 +187,7 @@ get_mnemonic_from_apple_keychain(
   CFStringRef account = NULL;
   CFStringRef title = NULL;
 
-  if (out_mnemonic == NULL || mnemonic_size == NULL) {
+  if (out_data == NULL || data_size == NULL) {
     safe_copy_string("Invalid arguments", error_msg, error_size);
     goto cleanup;
   }
@@ -213,8 +197,8 @@ get_mnemonic_from_apple_keychain(
     ? service_param
     : SIGNER_DEFAULT_SERVICE;
 
-  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
-    ? account_param
+  const char *account_name = (name != NULL && strlen(name) > 0)
+    ? name
     : SIGNER_DEFAULT_ACCOUNT;
 
   service = CFStringCreateWithCString(kCFAllocatorDefault, service_name, kCFStringEncodingUTF8);
@@ -264,14 +248,13 @@ get_mnemonic_from_apple_keychain(
   CFIndex len = CFDataGetLength(data);
   const UInt8 *bytes = CFDataGetBytePtr(data);
 
-  if (len > *mnemonic_size - 1) {
-    safe_copy_string("Mnemonic output buffer too small", error_msg, error_size);
+  if ((size_t) len > *data_size) {
+    safe_copy_string("Output buffer too small", error_msg, error_size);
     goto cleanup;
   }
 
-  memcpy(out_mnemonic, bytes, len);
-  out_mnemonic[len] = '\0';
-  *mnemonic_size = len + 1;
+  memcpy(out_data, bytes, len);
+  *data_size = len;
   // printf("[C] keychain item read (%ld bytes): %.*s\n", (long) len, (int) len, (const char *) bytes);
 
   rc = 0;
@@ -285,12 +268,11 @@ cleanup:
   return rc;
 }
 
-// Delete mnemonic from Apple Keychain
 // Returns 0 on success, -1 on error
 int
-delete_mnemonic_from_apple_keychain(
+delete_data_from_apple_keychain(
+  const char *name,
   const char *service_param,
-  const char *account_param,
   char *error_msg,
   size_t *error_size
 ) {
@@ -306,8 +288,8 @@ delete_mnemonic_from_apple_keychain(
     ? service_param
     : SIGNER_DEFAULT_SERVICE;
 
-  const char *account_name = (account_param != NULL && strlen(account_param) > 0)
-    ? account_param
+  const char *account_name = (name != NULL && strlen(name) > 0)
+    ? name
     : SIGNER_DEFAULT_ACCOUNT;
 
   service = CFStringCreateWithCString(kCFAllocatorDefault, service_name, kCFStringEncodingUTF8);

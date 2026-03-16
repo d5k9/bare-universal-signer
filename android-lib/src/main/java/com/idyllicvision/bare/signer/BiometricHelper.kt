@@ -50,15 +50,18 @@ class BiometricHelper(private val activity: FragmentActivity) {
 
         val authFlags = buildAuthFlags(requireBiometric, allowDeviceCredential)
 
-        val cancelText = if (allowDeviceCredential || !requireBiometric) "" else cancel
-
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+        val builder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
             .setDescription(description)
-            .setNegativeButtonText(cancelText)
             .setAllowedAuthenticators(authFlags)
-            .build()
+
+        // setNegativeButtonText and DEVICE_CREDENTIAL are mutually exclusive in AndroidX Biometric
+        if (!allowDeviceCredential && requireBiometric) {
+            builder.setNegativeButtonText(cancel)
+        }
+
+        val promptInfo = builder.build()
 
         val prompt = BiometricPrompt(
             activity,
@@ -77,8 +80,9 @@ class BiometricHelper(private val activity: FragmentActivity) {
                 }
 
                 override fun onAuthenticationFailed() {
+                    // Non-terminal: prompt stays open for retry (e.g. wrong finger).
+                    // Only onAuthenticationError is terminal.
                     super.onAuthenticationFailed()
-                    onError("Authentication failed")
                 }
             }
         )

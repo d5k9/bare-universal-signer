@@ -2,7 +2,6 @@
 
 #include <jni.h>
 #include <dlfcn.h>
-#include <android/log.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -109,8 +108,10 @@ find_app_class(JNIEnv *env, const char *class_name) {
 }
 
 int
-store_mnemonic_in_android_keystore(
-  const char *mnemonic,
+store_data_in_android_keystore(
+  const char *data,
+  size_t data_len,
+  const char *name,
   bool require_biometric,
   bool allow_device_credential,
   const char *title,
@@ -120,8 +121,8 @@ store_mnemonic_in_android_keystore(
   char *out_error,
   size_t *error_size
 ) {
-  if (mnemonic == NULL || *mnemonic == '\0') {
-    if (out_error && error_size) safe_copy_string("Mnemonic is null or empty", out_error, error_size);
+  if (data == NULL || data_len == 0) {
+    if (out_error && error_size) safe_copy_string("Data is null or empty", out_error, error_size);
     return -1;
   }
 
@@ -140,7 +141,8 @@ store_mnemonic_in_android_keystore(
 
   int rc = -1;
   jclass helperClass = NULL;
-  jstring jMnemonic = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
+  jbyteArray jData = NULL;
+  jstring jName = NULL, jTitle = NULL, jSubtitle = NULL, jDescription = NULL, jCancel = NULL;
 
   helperClass = find_app_class(env, HELPER_CLS);
   if (!helperClass) {
@@ -150,10 +152,10 @@ store_mnemonic_in_android_keystore(
   }
 
   jmethodID saveMethod = (*env)->GetStaticMethodID(
-    env, helperClass, "saveEncryptedTextNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
+    env, helperClass, "saveEncryptedDataNative", "([BLjava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
   );
   if (!saveMethod) {
-    if (out_error && error_size) safe_copy_string("Failed to find saveEncryptedTextNative method", out_error, error_size);
+    if (out_error && error_size) safe_copy_string("Failed to find saveEncryptedDataNative method", out_error, error_size);
     if ((*env)->ExceptionCheck(env)) {
       (*env)->ExceptionDescribe(env);
       (*env)->ExceptionClear(env);
@@ -161,9 +163,16 @@ store_mnemonic_in_android_keystore(
     goto done;
   }
 
-  jMnemonic = (*env)->NewStringUTF(env, mnemonic);
-  if (!jMnemonic) {
-    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(mnemonic) failed", out_error, error_size);
+  jData = (*env)->NewByteArray(env, (jsize) data_len);
+  if (!jData) {
+    if (out_error && error_size) safe_copy_string("OOM: NewByteArray(data) failed", out_error, error_size);
+    goto done;
+  }
+  (*env)->SetByteArrayRegion(env, jData, 0, (jsize) data_len, (const jbyte *) data);
+
+  jName = (*env)->NewStringUTF(env, (name && *name) ? name : "mnemonic");
+  if (!jName) {
+    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(name) failed", out_error, error_size);
     goto done;
   }
 
@@ -172,7 +181,7 @@ store_mnemonic_in_android_keystore(
   if (description) jDescription = (*env)->NewStringUTF(env, description);
   if (cancel) jCancel = (*env)->NewStringUTF(env, cancel);
 
-  (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, jMnemonic, 60L,
+  (*env)->CallStaticVoidMethod(env, helperClass, saveMethod, jData, jName, 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel);
 
@@ -203,11 +212,12 @@ store_mnemonic_in_android_keystore(
     if (exception) (*env)->DeleteLocalRef(env, exception);
     goto done;
   }
-  log_message("saveEncryptedTextNative completed successfully");
+  log_message("saveEncryptedDataNative completed successfully");
   rc = 0;
 
 done:
-  if (jMnemonic) (*env)->DeleteLocalRef(env, jMnemonic);
+  if (jData) (*env)->DeleteLocalRef(env, jData);
+  if (jName) (*env)->DeleteLocalRef(env, jName);
   if (jTitle) (*env)->DeleteLocalRef(env, jTitle);
   if (jSubtitle) (*env)->DeleteLocalRef(env, jSubtitle);
   if (jDescription) (*env)->DeleteLocalRef(env, jDescription);
@@ -219,8 +229,8 @@ done:
 }
 
 int
-delete_mnemonic_from_android_keystore(
-  bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, bool preserve_key, char *out_error, size_t *error_size
+delete_data_from_android_keystore(
+  const char *name, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, bool preserve_key, char *out_error, size_t *error_size
 ) {
   ensure_javavm_initialized();
   if (javaVM == NULL) {
@@ -245,7 +255,7 @@ delete_mnemonic_from_android_keystore(
   }
 
   jmethodID mid = (*env)->GetStaticMethodID(
-    env, helperClass, "deleteEncryptedTextNative", "(JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V"
+    env, helperClass, "deleteEncryptedTextNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V"
   );
   if (!mid) {
     if (out_error && error_size) safe_copy_string("deleteEncryptedTextNative not found", out_error, error_size);
@@ -255,13 +265,18 @@ delete_mnemonic_from_android_keystore(
     goto done;
   }
 
+  jstring jName = (*env)->NewStringUTF(env, (name && *name) ? name : "mnemonic");
+  if (!jName) {
+    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(name) failed", out_error, error_size);
+    goto done;
+  }
   jstring jTitle = title ? (*env)->NewStringUTF(env, title) : NULL;
   jstring jSubtitle = subtitle ? (*env)->NewStringUTF(env, subtitle) : NULL;
   jstring jDescription = description ? (*env)->NewStringUTF(env, description) : NULL;
   jstring jCancel = cancel ? (*env)->NewStringUTF(env, cancel) : NULL;
 
   (*env)->CallStaticVoidMethod(
-    env, helperClass, mid, (jlong) 60L,
+    env, helperClass, mid, jName, (jlong) 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel, (jboolean) preserve_key
   );
@@ -271,17 +286,21 @@ delete_mnemonic_from_android_keystore(
     (*env)->ExceptionClear(env);
 
     jclass thr = (*env)->FindClass(env, "java/lang/Throwable");
-    jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
-    jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
-    const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
-    if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
-    log_message("[delete] exception: %s", msg);
+    if (thr) {
+      jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
+      jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
+      const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
+      if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
+      log_message("[delete] exception: %s", msg);
 
-    if (msgStr) {
-      (*env)->ReleaseStringUTFChars(env, msgStr, msg);
-      (*env)->DeleteLocalRef(env, msgStr);
+      if (msgStr) {
+        (*env)->ReleaseStringUTFChars(env, msgStr, msg);
+        (*env)->DeleteLocalRef(env, msgStr);
+      }
+      (*env)->DeleteLocalRef(env, thr);
+    } else {
+      if (out_error && error_size) safe_copy_string("Unknown exception", out_error, error_size);
     }
-    if (thr) (*env)->DeleteLocalRef(env, thr);
     if (ex) (*env)->DeleteLocalRef(env, ex);
     goto release_and_done;
   }
@@ -294,15 +313,17 @@ release_and_done:
   if (jDescription) (*env)->DeleteLocalRef(env, jDescription);
   if (jSubtitle) (*env)->DeleteLocalRef(env, jSubtitle);
   if (jTitle) (*env)->DeleteLocalRef(env, jTitle);
+  if (jName) (*env)->DeleteLocalRef(env, jName);
 
 done:
+  if (helperClass) (*env)->DeleteLocalRef(env, helperClass);
   (*javaVM)->DetachCurrentThread(javaVM);
   return rc;
 }
 
 int
-get_mnemonic_from_android_keystore(
-  char *out_mnemonic, size_t *mnemonic_size, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, char *out_error, size_t *error_size
+get_data_from_android_keystore(
+  char *out_data, size_t *data_size, const char *name, bool require_biometric, bool allow_device_credential, const char *title, const char *subtitle, const char *description, const char *cancel, char *out_error, size_t *error_size
 ) {
   ensure_javavm_initialized();
   if (javaVM == NULL) {
@@ -327,23 +348,28 @@ get_mnemonic_from_android_keystore(
   }
 
   jmethodID mid = (*env)->GetStaticMethodID(
-    env, helperClass, "getDecryptedTextNative", "(JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+    env, helperClass, "getDecryptedDataNative", "(Ljava/lang/String;JZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[B"
   );
   if (!mid) {
-    if (out_error && error_size) safe_copy_string("getDecryptedTextNative not found", out_error, error_size);
+    if (out_error && error_size) safe_copy_string("getDecryptedDataNative not found", out_error, error_size);
     (*env)->ExceptionClear(env);
     log_message("[read] methodID NULL");
 
     goto done;
   }
 
+  jstring jName = (*env)->NewStringUTF(env, (name && *name) ? name : "mnemonic");
+  if (!jName) {
+    if (out_error && error_size) safe_copy_string("OOM: NewStringUTF(name) failed", out_error, error_size);
+    goto done;
+  }
   jstring jTitle = title ? (*env)->NewStringUTF(env, title) : NULL;
   jstring jSubtitle = subtitle ? (*env)->NewStringUTF(env, subtitle) : NULL;
   jstring jDescription = description ? (*env)->NewStringUTF(env, description) : NULL;
   jstring jCancel = cancel ? (*env)->NewStringUTF(env, cancel) : NULL;
 
-  jstring jResult = (jstring) (*env)->CallStaticObjectMethod(
-    env, helperClass, mid, (jlong) 60L,
+  jbyteArray jResult = (jbyteArray) (*env)->CallStaticObjectMethod(
+    env, helperClass, mid, jName, (jlong) 60L,
     (jboolean) require_biometric, (jboolean) allow_device_credential,
     jTitle, jSubtitle, jDescription, jCancel
   );
@@ -353,17 +379,21 @@ get_mnemonic_from_android_keystore(
     (*env)->ExceptionClear(env);
 
     jclass thr = (*env)->FindClass(env, "java/lang/Throwable");
-    jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
-    jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
-    const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
-    if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
-    log_message("[read] exception: %s", msg);
+    if (thr) {
+      jmethodID getMsg = (*env)->GetMethodID(env, thr, "getMessage", "()Ljava/lang/String;");
+      jstring msgStr = (jstring) (*env)->CallObjectMethod(env, ex, getMsg);
+      const char *msg = msgStr ? (*env)->GetStringUTFChars(env, msgStr, NULL) : "Unknown exception";
+      if (out_error && error_size) safe_copy_string(msg, out_error, error_size);
+      log_message("[read] exception: %s", msg);
 
-    if (msgStr) {
-      (*env)->ReleaseStringUTFChars(env, msgStr, msg);
-      (*env)->DeleteLocalRef(env, msgStr);
+      if (msgStr) {
+        (*env)->ReleaseStringUTFChars(env, msgStr, msg);
+        (*env)->DeleteLocalRef(env, msgStr);
+      }
+      (*env)->DeleteLocalRef(env, thr);
+    } else {
+      if (out_error && error_size) safe_copy_string("Unknown exception", out_error, error_size);
     }
-    if (thr) (*env)->DeleteLocalRef(env, thr);
     if (ex) (*env)->DeleteLocalRef(env, ex);
     goto release_and_done;
   }
@@ -375,23 +405,24 @@ get_mnemonic_from_android_keystore(
     goto release_and_done;
   }
 
-  const char *res = (*env)->GetStringUTFChars(env, jResult, NULL);
-  if (!res) {
-    if (out_error && error_size) safe_copy_string("Failed to read result", out_error, error_size);
-    goto release_and_done;
-  }
-
-  if (out_mnemonic && mnemonic_size) {
-    if (safe_copy_string(res, out_mnemonic, mnemonic_size) == 0) {
-      log_message("[read] success, %zu bytes", *mnemonic_size);
-
+  jsize result_len = (*env)->GetArrayLength(env, jResult);
+  if (out_data && data_size) {
+    if ((size_t) result_len <= *data_size) {
+      jbyte *bytes = (*env)->GetByteArrayElements(env, jResult, NULL);
+      if (!bytes) {
+        if (out_error && error_size) safe_copy_string("Failed to read result bytes", out_error, error_size);
+        goto release_and_done;
+      }
+      memcpy(out_data, bytes, result_len);
+      (*env)->ReleaseByteArrayElements(env, jResult, bytes, JNI_ABORT);
+      *data_size = (size_t) result_len;
+      log_message("[read] success, %zu bytes", *data_size);
       rc = 0;
     } else {
-      if (out_error && error_size) safe_copy_string("mnemonic buffer too small", out_error, error_size);
+      if (out_error && error_size) safe_copy_string("data buffer too small", out_error, error_size);
     }
   }
 
-  (*env)->ReleaseStringUTFChars(env, jResult, res);
   (*env)->DeleteLocalRef(env, jResult);
 
 release_and_done:
@@ -399,8 +430,10 @@ release_and_done:
   if (jDescription) (*env)->DeleteLocalRef(env, jDescription);
   if (jSubtitle) (*env)->DeleteLocalRef(env, jSubtitle);
   if (jTitle) (*env)->DeleteLocalRef(env, jTitle);
+  if (jName) (*env)->DeleteLocalRef(env, jName);
 
 done:
+  if (helperClass) (*env)->DeleteLocalRef(env, helperClass);
   (*javaVM)->DetachCurrentThread(javaVM);
   return rc;
 }
